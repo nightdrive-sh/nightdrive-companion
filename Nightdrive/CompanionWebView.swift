@@ -1,0 +1,62 @@
+import SwiftUI
+import WebKit
+
+/// Companion's page from the computer, in a WKWebView that keeps its storage (the page's slots and choices) and lets the
+/// page reach the safe area itself (its viewport-fit=cover). A new `attempt` loads the page again (Try again).
+struct CompanionWebView: UIViewRepresentable {
+    let machine: URL
+    let attempt: Int
+    let failed: (String?) -> Void
+
+    @MainActor
+    final class Coordinator {
+        let navigation: WebNavigation
+        let permission: MicrophonePermission
+        var attempt = 0
+
+        init(machine: URL, failed: @escaping (String?) -> Void) {
+            navigation = WebNavigation(machine: machine, failed: failed)
+            permission = MicrophonePermission(machine: machine)
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(machine: machine, failed: failed)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        #if DEBUG
+        DebugProbe.install(in: config)
+        #endif
+
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.navigationDelegate = context.coordinator.navigation
+        web.uiDelegate = context.coordinator.permission
+        // The page draws under the status bar and home indicator and pads itself (env(safe-area-inset-*))
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.scrollView.bounces = false
+        web.isOpaque = false
+        web.backgroundColor = Palette.backgroundUI
+        web.scrollView.backgroundColor = Palette.backgroundUI
+        // In a web view navigator.standalone is false, so the page leaves the left edge to the browser's gesture, which
+        // goes back a step in its history (web/swipe.js, detail.js): this is that gesture
+        web.allowsBackForwardNavigationGestures = true
+        #if DEBUG
+        web.isInspectable = true    // Safari › Develop on the Mac
+        #endif
+        web.load(URLRequest(url: machine))
+        return web
+    }
+
+    func updateUIView(_ web: WKWebView, context: Context) {
+        context.coordinator.navigation.failed = failed
+        if attempt != context.coordinator.attempt {
+            context.coordinator.attempt = attempt
+            web.load(URLRequest(url: machine))
+        }
+    }
+}

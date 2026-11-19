@@ -1,0 +1,33 @@
+# Agent notes
+
+Nightdrive's iOS app (iPhone + iPad): a thin Swift shell around Companion's web page on the computer. The views stay in
+Nightdrive's repo (`config/companion/web`, its `protocol.md` and `docs/companion.md`): change a view there, not here.
+The shell does only what the web can't: the microphone permission (now), native dictation, the iPad as the computer's
+microphone, push, VNC, Face ID (later, Dashboard #3174's roadmap).
+
+**Layout**
+- `Nightdrive/`: the app. One file, one thing: `Machine` (the address), `SetupView` (typing it), `CompanionView` (the
+  page and the can't-reach screen), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
+  `MicrophonePermission` (answers the page's microphone request, so it never asks), `DebugProbe` (debug builds only).
+  Keep files ~200–400 lines, plan a new feature in small files from the start.
+- `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
+  `Nightdrive/` needs no edit, a new target does.
+- Bundle ID `sh.nightdrive.app`, team 279G2UNHPN (Feature's, Ferry's), shown as *Nightdrive*.
+
+**Building** (Xcode is only on the Mac; the code is written on Linux)
+- The Mac's ssh address goes in `.mac` (git-ignored) or `$NIGHTDRIVE_MAC`; `tools/mac.sh COMMAND` copies the tree there
+  (`~/Projects/nightdrive-companion`) and runs COMMAND in it.
+- `xcode-select` there points to the Command Line Tools: the scripts set `DEVELOPER_DIR` themselves.
+- `tools/mac.sh tools/sim.sh "$(nightdrive companion url)"`: the debug build in the simulator with the real page (the
+  Mac is on the tailnet as the same user), the probe's lines and `build/sim.png` (fetch it with scp). The simulator
+  shows the user's real sessions: look, don't press anything.
+- `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
+  (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
+  git-ignored). Each upload spends a build number (100 + commit count): commit first.
+- No signing keys, API keys, ssh addresses or tailnet names in the repo.
+
+**Behaviour worth knowing**
+- WKWebView has `webkitSpeechRecognition` and grants it without the page asking, once the app has the microphone
+  (checked in the simulator, 2026-11-19). `navigator.standalone` is false, so the page leaves the left edge to the web
+  view's back gesture (`allowsBackForwardNavigationGestures`), which the page's history steps use.
+- Links to other sites open in Safari; the computer's page only stays in the app.

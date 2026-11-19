@@ -1,0 +1,7 @@
+build/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+# App Store Connect API key's ids (build.sh) and the Mac's ssh address (tools/mac.sh): never in the repo
+.env
+.mac

@@ -1,0 +1,57 @@
+import SwiftUI
+
+/// The app once it knows the computer: Companion's page, and over it, when the computer can't be reached, why, with
+/// Try again and Change computer.
+struct CompanionView: View {
+    let machine: URL
+    let change: () -> Void
+
+    @State private var failure: String?
+    @State private var attempt = 0
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        ZStack {
+            CompanionWebView(machine: machine, attempt: attempt, failed: { failure = $0 })
+                .ignoresSafeArea()
+                .id(machine)
+            if let failure {
+                UnreachableView(machine: machine, reason: failure, retry: { attempt += 1 }, change: change)
+            }
+        }
+        // Back from the background with the error showing (Tailscale was off): try again by itself
+        .onChange(of: phase) { _, now in
+            if now == .active && failure != nil { attempt += 1 }
+        }
+    }
+}
+
+private struct UnreachableView: View {
+    let machine: URL
+    let reason: String
+    let retry: () -> Void
+    let change: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Can't reach \(machine.host ?? "the computer")")
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+            Text(reason)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 12) {
+                Button("Change computer", action: change)
+                    .buttonStyle(.bordered)
+                Button("Try again", action: retry)
+                    .buttonStyle(.borderedProminent)
+                    .tint(Palette.accent)
+            }
+            .padding(.top, 8)
+        }
+        .padding(32)
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.background)
+    }
+}

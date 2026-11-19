@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# tools/mac.sh COMMAND [ARG...] — copies this tree to the Mac that builds it and runs COMMAND there, in its copy.
+# The code is written on Linux and Xcode is only on the Mac. Its ssh address (user@host) is $NIGHTDRIVE_MAC or the
+# git-ignored .mac file, so no machine of ours is named in the repo.
+#   tools/mac.sh ./build.sh                # TestFlight
+#   tools/mac.sh tools/sim.sh URL          # the simulator, with Companion's page at URL
+set -euo pipefail
+cd "$(dirname "$0")/.."
+HOST=${NIGHTDRIVE_MAC:-$(cat .mac 2>/dev/null || true)}
+: "${HOST:?put the ssh address of the Mac (user@host) in .mac or NIGHTDRIVE_MAC}"
+REMOTE_DIR=Projects/nightdrive-companion
+[ $# -gt 0 ] || { echo "usage: tools/mac.sh COMMAND [ARG...]" >&2; exit 2; }
+
+# .git goes too: the build number is the commit count. The Mac's build/ and .env stay (excluded, so --delete leaves them).
+ssh "$HOST" "mkdir -p $REMOTE_DIR"
+rsync -a --delete --exclude build/ --exclude .env --exclude .mac ./ "$HOST:$REMOTE_DIR/"
+ssh "$HOST" "cd $REMOTE_DIR && $(printf '%q ' "$@")"
