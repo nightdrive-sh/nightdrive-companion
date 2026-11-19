@@ -6,6 +6,7 @@ import WebKit
 struct CompanionWebView: UIViewRepresentable {
     let machine: URL
     let attempt: Int
+    let remote: RemoteMicrophone
     let failed: (String?) -> Void
 
     @MainActor
@@ -15,15 +16,15 @@ struct CompanionWebView: UIViewRepresentable {
         let speech: SpeechBridge
         var attempt = 0
 
-        init(machine: URL, failed: @escaping (String?) -> Void) {
+        init(machine: URL, remote: RemoteMicrophone, failed: @escaping (String?) -> Void) {
             navigation = WebNavigation(machine: machine, failed: failed)
             permission = MicrophonePermission(machine: machine)
-            speech = SpeechBridge(machine: machine)
+            speech = SpeechBridge(machine: machine, remote: remote)
         }
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(machine: machine, failed: failed)
+        Coordinator(machine: machine, remote: remote, failed: failed)
     }
 
     func makeUIView(context: Context) -> WKWebView {

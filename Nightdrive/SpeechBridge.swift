@@ -5,17 +5,21 @@ import WebKit
 /// The bridge between the page's hold-to-talk buttons and Dictation: the page's `window.nightdrive.SpeechRecognition`
 /// (SpeechBridgeScript) posts start, stop and abort here, and gets back what is heard as events. Only the saved
 /// computer's page may use it, as only it gets the microphone (MicrophonePermission).
+/// A start with `remote` is the computer's dictation key, not a button held here (#3173): RemoteMicrophone shows its
+/// banner while that one listens, and the page's `microphone` op says whether the computer wants this device at all.
 @MainActor
 final class SpeechBridge: NSObject, WKScriptMessageHandler {
     static let handlerName = "nightdriveSpeech"
 
     let machine: URL
+    let remote: RemoteMicrophone
     private let dictation = Dictation()
     private var current = 0             // the page's id of the listening Dictation has now
     private weak var web: WKWebView?
 
-    init(machine: URL) {
+    init(machine: URL, remote: RemoteMicrophone) {
         self.machine = machine
+        self.remote = remote
         super.init()
         // In the background the microphone stops; the words so far are sent rather than lost
         NotificationCenter.default.addObserver(
@@ -45,13 +49,19 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
         case "start":
             // A start while another listens: that one ends first (its end event), as the browser's would
             current = id
+            let forComputer = body["remote"] as? Bool == true
             dictation.start(lang: body["lang"] as? String ?? "") { [weak self] event in
-                self?.send(event, id: id)
+                guard let self else { return }
+                if forComputer, case .started = event { remote.started(id) }
+                if case .ended = event { remote.ended(id) }
+                send(event, id: id)
             }
         case "stop" where id == current:
             dictation.stop()
         case "abort" where id == current:
             dictation.abort()
+        case "microphone":
+            remote.wanted = body["wanted"] as? Bool == true
         default:
             break
         }

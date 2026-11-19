@@ -1,14 +1,20 @@
+import UIKit
+
 /// The page's side of the speech bridge, put in the page before its own scripts run: `window.nightdrive`, with a
 /// `SpeechRecognition` that has the Web Speech API's shape (lang, continuous, interimResults, start, stop, abort,
 /// onstart, onresult, onerror, onend), so web/speech.js takes it in place of the browser's own without other changes.
 /// Its words come from Dictation, through the message handler `nightdriveSpeech` (SpeechBridge).
 ///
+/// Version 2 (#3173): `device` (iPad, iPhone), a recognition's `remote` (the computer listens through it: the app shows
+/// MicrophoneBanner), and `microphone(wanted)`, the page saying whether the computer wants this device as its
+/// microphone (RemoteMicrophone keeps the screen on then, while charging).
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 1
+    static let version = 2
 
-    static let source = """
+    @MainActor static var source: String { """
     (() => {
       if (window.nightdrive?.SpeechRecognition) return;
       const handler = window.webkit?.messageHandlers?.nightdriveSpeech;
@@ -21,6 +27,7 @@ enum SpeechBridgeScript {
           this.lang = "";
           this.continuous = false;
           this.interimResults = false;
+          this.remote = false;
           this.onstart = this.onresult = this.onerror = this.onend = null;
           this._id = 0;
         }
@@ -28,7 +35,8 @@ enum SpeechBridgeScript {
           if (this._id) throw new DOMException("already started", "InvalidStateError");
           this._id = next++;
           live.set(this._id, this);
-          handler.postMessage({ id: this._id, op: "start", lang: this.lang || navigator.language || "" });
+          handler.postMessage({ id: this._id, op: "start", lang: this.lang || navigator.language || "",
+                                remote: this.remote === true });
         }
         stop() { if (this._id) handler.postMessage({ id: this._id, op: "stop" }); }
         abort() { if (this._id) handler.postMessage({ id: this._id, op: "abort" }); }
@@ -53,7 +61,16 @@ enum SpeechBridgeScript {
         }
       };
 
-      window.nightdrive = Object.freeze({ app: "ios", version: \(version), SpeechRecognition, _speech: event });
+      const microphone = wanted => handler.postMessage({ id: 0, op: "microphone", wanted: wanted === true });
+
+      window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
+                                          SpeechRecognition, microphone, _speech: event });
     })();
-    """
+    """ }
+
+    /// The device's kind as a JS string: "iPad" or "iPhone" (UIDevice's model, never the user's own name for it)
+    @MainActor private static var deviceJSON: String {
+        let model = UIDevice.current.model.filter { $0.isLetter || $0.isNumber || $0 == " " }
+        return "\"\(model)\""
+    }
 }

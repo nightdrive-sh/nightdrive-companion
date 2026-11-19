@@ -1,24 +1,30 @@
 import SwiftUI
 
 /// The app once it knows the computer: Companion's page, and over it, when the computer can't be reached, why, with
-/// Try again and Change computer.
+/// Try again and Change computer; and while the computer listens through this device, the shell's own banner (#3173).
 struct CompanionView: View {
     let machine: URL
     let change: () -> Void
 
     @State private var failure: String?
     @State private var attempt = 0
+    @State private var remote = RemoteMicrophone()
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
-            CompanionWebView(machine: machine, attempt: attempt, failed: { failure = $0 })
+            CompanionWebView(machine: machine, attempt: attempt, remote: remote, failed: { failure = $0 })
                 .ignoresSafeArea()
                 .id(machine)
+            if remote.listening {
+                MicrophoneBanner(host: machine.host?.split(separator: ".").first.map(String.init) ?? "the computer")
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let failure {
                 UnreachableView(machine: machine, reason: failure, retry: { attempt += 1 }, change: change)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: remote.listening)
         // Back from the background with the error showing (Tailscale was off): try again by itself
         .onChange(of: phase) { _, now in
             if now == .active && failure != nil { attempt += 1 }
