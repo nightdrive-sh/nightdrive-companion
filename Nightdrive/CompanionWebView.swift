@@ -12,11 +12,13 @@ struct CompanionWebView: UIViewRepresentable {
     final class Coordinator {
         let navigation: WebNavigation
         let permission: MicrophonePermission
+        let speech: SpeechBridge
         var attempt = 0
 
         init(machine: URL, failed: @escaping (String?) -> Void) {
             navigation = WebNavigation(machine: machine, failed: failed)
             permission = MicrophonePermission(machine: machine)
+            speech = SpeechBridge(machine: machine)
         }
     }
 
@@ -29,6 +31,8 @@ struct CompanionWebView: UIViewRepresentable {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        // Native dictation for the page's hold-to-talk buttons (web/speech.js takes it over the browser's own)
+        context.coordinator.speech.install(in: config)
         #if DEBUG
         DebugProbe.install(in: config)
         #endif

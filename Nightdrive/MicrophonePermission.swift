@@ -20,7 +20,7 @@ final class MicrophonePermission: NSObject, WKUIDelegate {
         type: WKMediaCaptureType,
         decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
     ) {
-        decisionHandler(type == .microphone && isMachine(origin) ? .grant : .deny)
+        decisionHandler(type == .microphone && origin.belongs(to: machine) ? .grant : .deny)
     }
 
     /// A link the page opens in a new window (target=_blank: links in a session's text, web/markdown.js) goes to Safari,
@@ -36,12 +36,15 @@ final class MicrophonePermission: NSObject, WKUIDelegate {
         }
         return nil
     }
+}
 
-    private func isMachine(_ origin: WKSecurityOrigin) -> Bool {
+extension WKSecurityOrigin {
+    /// Whether this is the saved computer's page: the microphone and the speech bridge are only for it
+    func belongs(to machine: URL) -> Bool {
         // WKSecurityOrigin says port 0 for the scheme's default
-        let port = origin.port == 0 ? 443 : origin.port
-        return origin.protocol.lowercased() == machine.scheme?.lowercased()
-            && origin.host.lowercased() == machine.host?.lowercased()
-            && port == (machine.port ?? 443)
+        let ownPort = port == 0 ? 443 : port
+        return `protocol`.lowercased() == machine.scheme?.lowercased()
+            && host.lowercased() == machine.host?.lowercased()
+            && ownPort == (machine.port ?? 443)
     }
 }

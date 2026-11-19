@@ -2,13 +2,15 @@
 
 Nightdrive's iOS app (iPhone + iPad): a thin Swift shell around Companion's web page on the computer. The views stay in
 Nightdrive's repo (`config/companion/web`, its `protocol.md` and `docs/companion.md`): change a view there, not here.
-The shell does only what the web can't: the microphone permission (now), native dictation, the iPad as the computer's
+The shell does only what the web can't: the microphone permission, native dictation (now), the iPad as the computer's
 microphone, push, VNC, Face ID (later, Dashboard #3174's roadmap).
 
 **Layout**
 - `Nightdrive/`: the app. One file, one thing: `Machine` (the address), `SetupView` (typing it), `CompanionView` (the
   page and the can't-reach screen), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
-  `MicrophonePermission` (answers the page's microphone request, so it never asks), `DebugProbe` (debug builds only).
+  `MicrophonePermission` (answers the page's microphone request, so it never asks), `Dictation` (native speech
+  recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
+  The app), `DebugProbe` (debug builds only).
   Keep files ~200–400 lines, plan a new feature in small files from the start.
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.

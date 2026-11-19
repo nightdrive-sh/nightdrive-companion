@@ -1,0 +1,59 @@
+/// The page's side of the speech bridge, put in the page before its own scripts run: `window.nightdrive`, with a
+/// `SpeechRecognition` that has the Web Speech API's shape (lang, continuous, interimResults, start, stop, abort,
+/// onstart, onresult, onerror, onend), so web/speech.js takes it in place of the browser's own without other changes.
+/// Its words come from Dictation, through the message handler `nightdriveSpeech` (SpeechBridge).
+///
+/// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
+enum SpeechBridgeScript {
+    /// What the page can tell the app apart by; a later bridge gives a higher number
+    static let version = 1
+
+    static let source = """
+    (() => {
+      if (window.nightdrive?.SpeechRecognition) return;
+      const handler = window.webkit?.messageHandlers?.nightdriveSpeech;
+      if (!handler) return;
+      const live = new Map();     // id → recognition, until its end
+      let next = 1;
+
+      class SpeechRecognition {
+        constructor() {
+          this.lang = "";
+          this.continuous = false;
+          this.interimResults = false;
+          this.onstart = this.onresult = this.onerror = this.onend = null;
+          this._id = 0;
+        }
+        start() {
+          if (this._id) throw new DOMException("already started", "InvalidStateError");
+          this._id = next++;
+          live.set(this._id, this);
+          handler.postMessage({ id: this._id, op: "start", lang: this.lang || navigator.language || "" });
+        }
+        stop() { if (this._id) handler.postMessage({ id: this._id, op: "stop" }); }
+        abort() { if (this._id) handler.postMessage({ id: this._id, op: "abort" }); }
+      }
+
+      // The app's events, by id: start, result (the words so far, whole), error, end (last, once)
+      const event = ({ id, type, text = "", final = false, error = "" }) => {
+        const r = live.get(id);
+        if (!r) return;
+        if (type === "result") {
+          const result = [{ transcript: text, confidence: 1 }];
+          result.isFinal = final;
+          if (final || r.interimResults) r.onresult?.({ resultIndex: 0, results: [result] });
+        } else if (type === "error") {
+          r.onerror?.({ error });
+        } else if (type === "start") {
+          r.onstart?.({});
+        } else if (type === "end") {
+          live.delete(id);
+          r._id = 0;
+          r.onend?.({});
+        }
+      };
+
+      window.nightdrive = Object.freeze({ app: "ios", version: \(version), SpeechRecognition, _speech: event });
+    })();
+    """
+}
