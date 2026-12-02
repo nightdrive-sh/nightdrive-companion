@@ -105,7 +105,8 @@ enum DebugProbe {
             page: document.querySelector(".tk-app.paged .tp-title")?.textContent || "",
             msgs: document.querySelectorAll(".tk-app.paged .tt-log .msg").length,
             field: !!document.querySelector(".tk-app.paged .tt-write:not([hidden])"),
-            off: document.querySelector(".tk-app.paged .tt-off:not([hidden])")?.textContent || "" }), 1500);
+            off: document.querySelector(".tk-app.paged .tt-off:not([hidden])")?.textContent || "",
+            buttons: [...document.querySelectorAll(".tk-app.paged .tp-btns .pill")].map(b => b.getAttribute("aria-label") + (b.classList.contains("off") ? " (off)" : "")).join(",") }), 1500);
         })();
         """
     }

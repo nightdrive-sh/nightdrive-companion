@@ -63,7 +63,8 @@ final class TasksSyncTests: XCTestCase {
         try folder.put("home/pinned", "2\n")
         try folder.put("home/r.ics", Self.vtodo(["SUMMARY:Ready", "X-NIGHTDRIVE-SESSION:s-1", "X-NIGHTDRIVE-READY:20261202T100000Z",
                                                  "X-NIGHTDRIVE-WAITING:Which?", "X-NIGHTDRIVE-WAITING-AT:20261202T090000Z",
-                                                 "X-NIGHTDRIVE-WAITING-BY:4100", "X-NIGHTDRIVE-PLAN-ACCEPTED:20261201T090000Z"], uid: "r"))
+                                                 "X-NIGHTDRIVE-WAITING-BY:4100", "X-NIGHTDRIVE-PLAN-ACCEPTED:20261201T090000Z",
+                                                 #"X-NIGHTDRIVE-STEPS:[{"text": "Update the Hub"\, "cmd": "nightdrive hub update"\, "done": ""}]"#], uid: "r"))
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         stamp.timeZone = TimeZone(identifier: "UTC")
@@ -84,6 +85,8 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(r["waiting_by"] as? Int, 4100)
         XCTAssertEqual(r["plan_at"] as? String, "")
         XCTAssertEqual(r["accepted"] as? Bool, true)
+        // the steps of the user's own its Done asks about (Nightdrive #4199, #4205)
+        XCTAssertEqual(r["steps"] as? [[String: String]], [["text": "Update the Hub", "cmd": "nightdrive hub update", "done": ""]])
         let d = try XCTUnwrap(tasks.first { $0["uid"] as? String == "d" })
         XCTAssertEqual(d["ready_at"] as? String, "")                   // a done task waits for nothing
     }
@@ -116,6 +119,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(a["session"] as? String, "")
         XCTAssertEqual(a["ready_at"] as? String, "")
         XCTAssertEqual(a["accepted"] as? Bool, false)
+        XCTAssertEqual(a["steps"] as? [[String: String]], [])
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: got))    // nulls as JSON's
         let version = got["version"] as! String
         XCTAssertEqual(copy.read(since: version)["same"] as? Bool, true)

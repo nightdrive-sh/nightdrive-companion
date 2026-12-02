@@ -163,12 +163,14 @@ sleep 4     # the check may read the last launch's lines: the page has its time 
 shot page-note
 launch "view:nightdrive|open:Release notes for 0.7|pane:1"
 check "its conversation, from the computer, and the field" probe_says '"page":"Release notes for 0.7","msgs":[1-9][0-9]*,"field":true,"off":""'
+check "its bar: Edit, Later, Done" probe_says '"buttons":"Edit,Later,Done"'
 sleep 4     # the check may read the last launch's lines: the page has its time to come
 shot page-claude
 demo_stop
 launch "view:nightdrive|open:Release notes for 0.7|pane:1"
 check "the computer off: the conversation as kept, no field" probe_says '"page":"Release notes for 0.7","msgs":[1-9][0-9]*,"field":false,"off":"[^"]*The computer is off'
 sleep 4     # the check may read the last launch's lines: the page has its time to come
+check "the computer off: Later dimmed, Edit and Done not" probe_says '"buttons":"Edit,Later [(]off[)],Done"'
 shot page-offline
 
 echo "      $(last_rows)"

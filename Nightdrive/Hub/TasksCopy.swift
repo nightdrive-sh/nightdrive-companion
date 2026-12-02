@@ -100,7 +100,8 @@ final class TasksCopy: @unchecked Sendable {
 
     /// What Needs you reads in the task's own file (Nightdrive #4198, taskview.needs): its session's id, why it waits
     /// and since when (the last change for one set before that was kept, as track.waiting_at), which task's session
-    /// asks it, when Claude said it is ready or its plan is, the plan accepted. A done task waits for nothing
+    /// asks it, when Claude said it is ready or its plan is, the plan accepted, its steps (#4199). A done task waits for
+    /// nothing
     static func needs(_ task: VTodo) -> [String: Any] {
         let done = isDone(task)
         let field = { (name: String) in task.get(name).trimmingCharacters(in: .whitespaces) }
@@ -111,7 +112,18 @@ final class TasksCopy: @unchecked Sendable {
         return ["session": field("X-NIGHTDRIVE-SESSION"), "waiting": waiting, "waiting_at": since,
                 "waiting_by": ICS.isDigits(by) ? Int(by) ?? 0 : 0,
                 "ready_at": done ? "" : field("X-NIGHTDRIVE-READY"), "plan_at": done ? "" : field("X-NIGHTDRIVE-PLAN"),
-                "accepted": !field("X-NIGHTDRIVE-PLAN-ACCEPTED").isEmpty]
+                "accepted": !field("X-NIGHTDRIVE-PLAN-ACCEPTED").isEmpty, "steps": steps(task)]
+    }
+
+    /// The steps of the user's own its Done asks about (Nightdrive #4205, Tasks' steps.of): X-NIGHTDRIVE-STEPS, a JSON
+    /// list of {text, cmd, done}; [] when it has none or the field isn't readable
+    static func steps(_ task: VTodo) -> [[String: String]] {
+        guard let data = task.get("X-NIGHTDRIVE-STEPS").data(using: .utf8),
+              let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { return [] }
+        return list.compactMap { item in
+            guard let s = item as? [String: Any], let text = s["text"] as? String, !text.isEmpty else { return nil }
+            return ["text": text, "cmd": s["cmd"] as? String ?? "", "done": s["done"] as? String ?? ""]
+        }
     }
 
     /// A list's icon, colour, place among the pinned and whether it is archived (taskview.look): files in its folder
