@@ -143,6 +143,7 @@ enum DebugProbe {
 
     static func install(in config: WKWebViewConfiguration) {
         let defaults = UserDefaults.standard
+        if DebugNotesProbe.install(in: config, reporter: Reporter()) { return }
         if defaults.bool(forKey: "snapprobe") {
             config.userContentController.add(Reporter(), name: "probe")
             config.userContentController.addUserScript(

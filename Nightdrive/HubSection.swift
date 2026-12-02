@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Hub's part of PlacesView: its address, whether it answers, the last sync and the changes made here that wait
-/// for it. The Hub carries Tasks (then Notes and Inbox) between the computers and this device, also while no computer
+/// for it. The Hub carries Tasks and Notes (then Inbox) between the computers and this device, also while no computer
 /// is on (Nightdrive's docs/hub.md); the address is what the Hub's install printed.
 struct HubSection: View {
     @Bindable var places: Places
@@ -40,7 +40,7 @@ struct HubSection: View {
         } header: {
             Text("Hub").font(.inter(TypeSize.small, .semibold))
         } footer: {
-            Text("The Hub carries Tasks between your computers and this device, also while no computer is on. "
+            Text("The Hub carries Tasks and Notes between your computers and this device, also while no computer is on. "
                  + "Changes made here wait until it answers.")
                 .font(.inter(TypeSize.small))
         }

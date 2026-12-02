@@ -8,6 +8,7 @@ struct HubReport: Sendable, Equatable {
     var merged: [String] = []           // merged into one
     var revived: [String] = []          // deleted elsewhere but edited here: brought back
     var adjusted: [String] = []         // changed by the rule after the fetch (afterPull), sent with the rest
+    var renamed: [[String]] = []        // [old, new]: renamed on one side, the old name's edit or deletion followed it
     var skipped: [String: String] = [:] // path: why the Hub refused it
     var heldDeletes = 0                 // deletions held back by the guard
     var fresh = false
@@ -25,6 +26,9 @@ struct HubReport: Sendable, Equatable {
 /// - A deletion never wins over an edit.
 /// - Both sides edited: the rule merges them from the agreed version (HubBases), or keeps both.
 /// - A fresh start (the first sync, another Hub, a Hub put back) only adds and merges.
+/// - A rename is a new file and a deletion (Notes: a note's file follows its title). When one side renamed a file and
+///   the other edited it meanwhile, the rule may know the new name by its content (moved): the edit goes there instead
+///   of bringing the old name back, and the old name goes.
 /// - Many files gone here at once aren't sent as deletions unless asked.
 ///
 /// A crash or a lost connection at any point is safe to sync again: a write the Hub already has answers
@@ -41,6 +45,8 @@ actor HubSync {
     private let bases: HubBases
     private(set) var report: HubReport
     private var pulled: [String] = []
+    private var madeThere: [String] = []        // of those, the ones new to this device: where a rename elsewhere went
+    private var madeHereNow: [String]?          // paths new here since the last sync: where a rename here went
 
     init(hub: HubClient, rule: any HubRule, folder: HubFolder, allowDeletes: Bool = false) {
         self.hub = hub
@@ -84,6 +90,26 @@ actor HubSync {
         return (theirs, try rule.keepBoth(path, mine, in: folder))
     }
 
+    // MARK: Renames
+
+    /// Paths new here since the last agreement (made, or renamed to): read once a sync, before the push agrees on them
+    private func madeHere() -> [String] {
+        if let madeHereNow { return madeHereNow }
+        let made = HubFolder.scan(folder.files(name), accept: rule.accept).keys.filter { man.entry($0)?.h == nil }.sorted()
+        madeHereNow = made
+        return made
+    }
+
+    /// path was renamed on one side (to one of candidates) and edited on the other (`edit`): the edit goes into the new
+    /// name when the rule knows it and it wasn't edited there too. Returns the new name, or nil
+    private func follow(_ path: String, _ m: HubManifest.Entry?, edit: Data, candidates: [String]) -> String? {
+        guard let h = m?.h, let old = bases.get(path, hash: h),
+              let to = rule.moved(path, old: old, candidates: candidates, in: folder),
+              rule.carry(path, to: to, edit: edit, old: old, in: folder) else { return nil }
+        report.renamed.append([path, to])
+        return to
+    }
+
     /// The manifest's agreement on path, its content kept as a later merge's base (hash nil: deleted)
     private func agreed(_ path: String, _ version: Int, _ hash: String?, _ data: Data? = nil) {
         man.set(path, version: version, hash: hash)
@@ -112,10 +138,19 @@ actor HubSync {
         if let m, m.v >= c.version { return }       // this device's own write coming back
         let here = localHash(path)
         if c.deleted {
-            if here != nil {
+            if here != nil, let mine = read(path) {
                 if let m, m.h == here {
-                    try rule.putAway(path, in: folder)
-                    report.deletedHere += 1
+                    if let to = rule.moved(path, old: mine, candidates: madeThere, in: folder) {
+                        // Renamed on another device, unchanged here: it is in its new name already
+                        try rule.movedAway(path, to: to, in: folder)
+                        report.renamed.append([path, to])
+                    } else {
+                        try rule.putAway(path, in: folder)
+                        report.deletedHere += 1
+                    }
+                } else if let to = follow(path, m, edit: mine, candidates: madeThere) {
+                    // Renamed on another device, edited here: the edit is in the new name, which the push sends
+                    try rule.movedAway(path, to: to, in: folder)
                 } else {
                     // Edited here (or never agreed on): the edit wins. Recorded as the tombstone with no content, so
                     // the push sees a difference and writes it back with the tombstone's version as base.
@@ -141,6 +176,12 @@ actor HubSync {
         }
         let st = try await hub.get(name, path)
         if st.deleted || st.version == 0 { return }     // deleted since the list was made: a later page has it
+        if here == nil, m?.h != nil, follow(path, m, edit: st.body, candidates: madeHere()) != nil {
+            // Renamed here, edited on another device: the edit is in the new name; agreed at the Hub's version, the
+            // old name's deletion goes with the push
+            agreed(path, st.version, st.hash, st.body)
+            return
+        }
         var data = st.body
         if here != nil, !(m != nil && m?.h == here), way != .hubs, let mine = read(path) {
             // Both sides changed (or a fresh start found two different files): merged, or the Hub's in place and ours
@@ -150,12 +191,14 @@ actor HubSync {
         try write(path, data, expect: here)
         agreed(path, st.version, st.hash, st.body)
         pulled.append(path)
+        if here == nil && m == nil { madeThere.append(path) }
     }
 
     // MARK: To the Hub
 
     private func push() async throws {
         let local = HubFolder.scan(folder.files(name), accept: rule.accept)
+        if madeHereNow == nil { madeHereNow = local.keys.filter { man.entry($0)?.h == nil }.sorted() }
         bases.fill(man, local) { read($0) }
         let (changed, gone) = man.pending(local)
         for path in changed {
@@ -232,6 +275,12 @@ actor HubSync {
             } else if st.version == 0 {
                 man.drop(path)
                 bases.drop(path)
+            } else if let to = follow(path, m, edit: st.body, candidates: madeHere()) {
+                // Renamed here, edited on another device since the pull: the edit is in the new name, sent again, and
+                // the old name's deletion made on the edit's version
+                agreed(path, st.version, st.hash, st.body)
+                if let h = localHash(to) { _ = try await pushOne(to, h) }
+                try await deleteOne(path)
             } else {
                 // Edited on another device since: the edit wins, it comes back here
                 try write(path, st.body, expect: nil)

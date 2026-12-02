@@ -23,6 +23,10 @@ page (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app add
   and writes that copy, never the computer: tasks are listed, added, ticked and edited with the computer off and with
   no network. A task edited on two devices is merged field by field, as Nightdrive's Tasks does (the Hub's shared
   cases hold both to it), and the fields the app doesn't know are kept as they came.
+- **Its own copy of Notes from the Hub**, synced the same way. The page's Notes view reads and writes it: notes are
+  listed, searched, read and written with the computer off and with no network. As between Nightdrive's computers, a
+  note edited here and elsewhere before they synced is kept twice, this device's as "Title (iPhone)", and a note
+  renamed on one side and edited on the other keeps the edit under its new name.
 
 It is in TestFlight for now.
 
@@ -54,5 +58,8 @@ groups: a new file in `Nightdrive/` needs no project edit.
 - `tools/tasks-sim.sh`: the Tasks tab in the simulator against a test Hub, a computer synced to it and Companion's
   demo: with the computer's Companion off and the Hub away, a task added and another ticked; the Hub back, both on the
   computer, and the new one's number in the app.
+- `tools/notes-sim.sh`: the Notes view in the simulator the same way: with the computer's Companion off and the Hub
+  away, a note edited and a new one written; the Hub back, both in the computer's `~/Notes`; a note edited on both
+  sides kept as two files.
 - `tools/mac.sh COMMAND`: from another machine, copies the tree (and `../nightdrive-hub`, and Nightdrive's Hub and
   Tasks code from `../dotfiles` or `$NIGHTDRIVE_DOTFILES`) to the Mac and runs COMMAND there.

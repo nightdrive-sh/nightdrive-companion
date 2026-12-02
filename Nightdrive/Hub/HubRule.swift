@@ -10,7 +10,12 @@ import Foundation
 ///   is lost. Returns the path of a new file in the collection to send as well, or nil;
 /// - putAway(path): the file was deleted on another device: move it out of the app's sight, never unlink it;
 /// - afterPull(paths): what to change in the files a sync just fetched before it sends this device's changes;
-///   returns the paths it changed.
+///   returns the paths it changed;
+/// - moved(path, old, candidates): a rename is a new file and a deletion; of the paths new on one side, the one that is
+///   path's content `old` under another name, or nil (Notes: a note's file follows its title);
+/// - carry(path, to, edit, old): the other side edited path before it knew of the move: put the edit into `to`, false
+///   when `to` was changed too (then both are kept as without a move);
+/// - movedAway(path, to): path, its content in `to` now, goes here (the default puts it away as a deletion).
 ///
 /// The defaults are the cautious ones every app starts from: the other side of a conflict and a deleted file go to
 /// the kept folder (HubFolder), where they wait for a person.
@@ -22,6 +27,9 @@ protocol HubRule: Sendable {
     func keepBoth(_ path: String, _ data: Data, in folder: HubFolder) throws -> String?
     func putAway(_ path: String, in folder: HubFolder) throws
     func afterPull(_ paths: [String], in folder: HubFolder) -> [String]
+    func moved(_ path: String, old: Data, candidates: [String], in folder: HubFolder) -> String?
+    func carry(_ path: String, to: String, edit: Data, old: Data, in folder: HubFolder) -> Bool
+    func movedAway(_ path: String, to: String, in folder: HubFolder) throws
 }
 
 extension HubRule {
@@ -29,6 +37,9 @@ extension HubRule {
     func keepsBase(_ path: String) -> Bool { false }
     func merge(_ path: String, base: Data, mine: Data, theirs: Data) -> Data? { nil }
     func afterPull(_ paths: [String], in folder: HubFolder) -> [String] { [] }
+    func moved(_ path: String, old: Data, candidates: [String], in folder: HubFolder) -> String? { nil }
+    func carry(_ path: String, to: String, edit: Data, old: Data, in folder: HubFolder) -> Bool { false }
+    func movedAway(_ path: String, to: String, in folder: HubFolder) throws { try putAway(path, in: folder) }
 
     func keepBoth(_ path: String, _ data: Data, in folder: HubFolder) throws -> String? {
         let stamp = Self.stamp.string(from: Date())

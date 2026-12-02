@@ -6,7 +6,8 @@ import WebKit
 ///   page's own load waits for the copy to catch up with the computer first (ComputerLink.fresh, bridge 4);
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
-/// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI);
+/// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
+///   are the Notes view's `/api/notes…` (NotesAPI);
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
 ///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null);
 /// - `GET /app/snapshot/<host>` is the app's own too: that computer's sessions as it last wrote them to the Hub
@@ -49,6 +50,14 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
                 let (status, json) = await TasksAPI.answer(method: method, path: path, query: parts.percentEncodedQuery,
                                                            body: body)
                 self.answer(task, status, json: json)
+            }
+        } else if NotesAPI.handles(method: method, path: path) {
+            // The Notes view: from the app's own copy of ~/Notes, synced through the Hub (NotesAPI)
+            let body = Self.body(of: task.request)
+            Task {
+                let (status, data, type) = await NotesAPI.answer(method: method, path: path,
+                                                                 query: parts.percentEncodedQuery, body: body)
+                self.answer(task, status, body: data, type: type)
             }
         } else if path.hasPrefix("/api/") {
             guard WebAPI.allows(method: method, path: path) else {
