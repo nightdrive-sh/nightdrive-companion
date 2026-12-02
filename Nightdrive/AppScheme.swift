@@ -7,7 +7,9 @@ import WebKit
 ///   `503 {"error": "<computer> isn't on"}` at once;
 /// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI);
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
-///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null).
+///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null);
+/// - `GET /app/snapshot/<host>` is the app's own too: that computer's sessions as it last wrote them to the Hub
+///   (SnapshotRule), from the app's copy, for the page to show read only while the computer is off; 404 when none.
 @MainActor
 final class AppScheme: NSObject, WKURLSchemeHandler {
     nonisolated static let scheme = "nightdrive"
@@ -54,6 +56,8 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             Task { await self.forward(task, path: path, query: parts.percentEncodedQuery) }
         } else if path == "/app/info" {
             Task { await self.info(task) }
+        } else if method == "GET", path.hasPrefix(Self.snapshotPrefix) {
+            snapshot(task, host: String(path.dropFirst(Self.snapshotPrefix.count)).removingPercentEncoding ?? "")
         } else {
             let name = path == "/" ? nil : String(path.dropFirst()).removingPercentEncoding
             Task { await self.serve(task, name: name) }
@@ -80,6 +84,18 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         let web = await link.copy.manifest?.version
         let seen = link.seen.map { Int($0.timeIntervalSince1970 * 1000) }
         answer(task, 200, json: ["web": web as Any, "host": link.name, "seen": seen as Any])
+    }
+
+    // MARK: The snapshot
+
+    private static let snapshotPrefix = "/app/snapshot/"
+
+    private func snapshot(_ task: any WKURLSchemeTask, host: String) {
+        guard let path = SnapshotRule.path(host: host),
+              let data = HubFolder.read(HubService.shared.engine.folder.file(SnapshotRule.collection, path)) else {
+            return answer(task, 404, json: ["error": "No snapshot of \(host)"])
+        }
+        answer(task, 200, body: data, type: "application/json")
     }
 
     // MARK: The computer

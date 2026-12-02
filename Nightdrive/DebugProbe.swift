@@ -97,8 +97,36 @@ enum DebugProbe {
         """
     }
 
+    /// tools/snapshot-sim.sh's (`-snapprobe YES`, Nightdrive #4073): the sessions' snapshot every 1.5 s, as the page
+    /// shows it while the computer is off (its note and tiles), and a tap on a Tasks run's tile once it shows
+    private static let snapScript = """
+    (() => {
+      const say = d => window.webkit.messageHandlers.probe.postMessage(JSON.stringify({ what: "snap", ...d }));
+      let tapped = null;
+      window.addEventListener("nightdrive:open-task", e => { tapped = e.detail.number; });
+      setInterval(() => {
+        const box = document.querySelector(".snap");
+        const run = box?.querySelector("[data-task]");
+        if (run && !box.hidden && tapped === null) run.click();
+        say({ off: document.body.classList.contains("machine-off"), shown: !!box && !box.hidden,
+              live: document.querySelectorAll(".sessions .tile:not(.new)").length,
+              note: box?.querySelector(".snap-note")?.textContent.replace(/\\s+/g, " ").trim() || "", tapped,
+              tiles: [...(box?.querySelectorAll(".tile") || [])].map(t => ({
+                name: t.querySelector(".name")?.textContent || "",
+                text: (t.querySelector(".say, .code")?.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 80),
+                buttons: t.querySelectorAll("button").length })) });
+      }, 1500);
+    })();
+    """
+
     static func install(in config: WKWebViewConfiguration) {
         let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "snapprobe") {
+            config.userContentController.add(Reporter(), name: "probe")
+            config.userContentController.addUserScript(
+                WKUserScript(source: snapScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            return
+        }
         if defaults.bool(forKey: "tasksprobe") {
             config.userContentController.add(Reporter(), name: "probe")
             let steps = (defaults.string(forKey: "tasks.do") ?? "").split(separator: "|").map(String.init)
