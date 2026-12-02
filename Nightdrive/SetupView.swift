@@ -13,8 +13,8 @@ struct SetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Nightdrive")
-                .font(.largeTitle.bold())
-            Text("Your computer's Companion address. On the computer: Settings › Companion shows it, or run `nightdrive companion url`.")
+                .font(.inter(TypeSize.title, .semibold, relativeTo: .largeTitle))
+            Text("Your computer's Companion address. On the computer: Settings › Companion shows it, or run \(Text("nightdrive companion url").font(.mono(TypeSize.body))).")
                 .foregroundStyle(.secondary)
 
             TextField("https://computer.tailnet.ts.net:8443", text: $text)
@@ -22,6 +22,7 @@ struct SetupView: View {
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
                 .textContentType(.URL)
+                .font(.mono(TypeSize.text))     // an address, typed as is
                 .submitLabel(.go)
                 .focused($focused)
                 .onSubmit(open)
@@ -29,7 +30,7 @@ struct SetupView: View {
                 .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
 
             if let problem {
-                Text(problem.message).foregroundStyle(.red).font(.callout)
+                Text(problem.message).foregroundStyle(.red).font(.inter(TypeSize.body, relativeTo: .callout))
             }
 
             HStack(spacing: 12) {
@@ -50,10 +51,11 @@ struct SetupView: View {
             }
 
             Text("Tailscale must be on, on this device and on the computer, logged in as the same user.")
-                .font(.footnote)
+                .font(.inter(TypeSize.small, relativeTo: .footnote))
                 .foregroundStyle(.secondary)
             Spacer()
         }
+        .font(.inter(TypeSize.text))     // what has no font of its own: the text, the buttons
         .padding(24)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

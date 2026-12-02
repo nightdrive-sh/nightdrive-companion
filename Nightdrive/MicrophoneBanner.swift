@@ -17,7 +17,7 @@ struct MicrophoneBanner: View {
                 .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true), value: pulse)
             Image(systemName: "mic.fill")
             Text("Listening for \(host)")
-                .font(.subheadline.weight(.semibold))
+                .font(.inter(TypeSize.text, .semibold, relativeTo: .subheadline))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)

@@ -41,7 +41,7 @@ private struct UnreachableView: View {
     var body: some View {
         VStack(spacing: 16) {
             Text("Can't reach \(machine.host ?? "the computer")")
-                .font(.title2.bold())
+                .font(.inter(TypeSize.display, .semibold, relativeTo: .title2))
                 .multilineTextAlignment(.center)
             Text(reason)
                 .foregroundStyle(.secondary)
@@ -55,6 +55,7 @@ private struct UnreachableView: View {
             }
             .padding(.top, 8)
         }
+        .font(.inter(TypeSize.text))
         .padding(32)
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
