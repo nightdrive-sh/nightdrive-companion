@@ -2,7 +2,8 @@ import Foundation
 import WebKit
 
 /// The page's own address in the app, `nightdrive://<computer>/` (Nightdrive #4071, protocol.md › The app's copy):
-/// - its files come from the app's copy (WebCopy), with the computer's own headers (its Content-Security-Policy);
+/// - its files come from the app's copy (WebCopy), with the computer's own headers (its Content-Security-Policy); the
+///   page's own load waits for the copy to catch up with the computer first (ComputerLink.fresh, bridge 4);
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
 /// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI);
@@ -73,6 +74,9 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     // MARK: The copy
 
     private func serve(_ task: any WKURLSchemeTask, name: String?) async {
+        // The page itself (opened, or its own Reload): the copy brought up to the computer's first (#4214)
+        let index = await link.copy.manifest?.index
+        if name == nil || name == index { await link.fresh() }
         let manifest = await link.copy.manifest
         guard let manifest, let file = await link.copy.file(name ?? manifest.index) else {
             return answer(task, 404, json: ["error": "Not found"])

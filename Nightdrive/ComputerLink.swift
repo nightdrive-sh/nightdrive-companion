@@ -2,7 +2,7 @@ import Foundation
 
 /// Whether the computer answers, as the page in the app's copy needs to know (Nightdrive #4071), and when it last did.
 /// A look is a sync of the copy (WebCopy): the computer's manifest says it is on and brings the page's new files at
-/// once. Looks come at the start, when the app is back in front, and while the computer is off, when the page asks
+/// once. Looks come at the start, when the app is back in front, when the page loads (fresh), and while the computer is off, when the page asks
 /// for it (its stream tries again every few seconds), at most every `recheckEvery`. Any answer that comes through the
 /// page's own requests (AppScheme) counts too, and a request that can't reach it says it is off: the next ones get
 /// "isn't on" at once instead of each waiting for a timeout.
@@ -17,6 +17,8 @@ final class ComputerLink {
 
     static let timeout: TimeInterval = 6
     static let recheckEvery: TimeInterval = 10
+    /// A look this recent is the page's load's too (fresh)
+    static let freshFor: TimeInterval = 2
     /// The last-seen time is written down at most this often while the page's stream keeps coming
     private static let saveEvery: TimeInterval = 5
 
@@ -70,6 +72,16 @@ final class ComputerLink {
     /// The first look, before the page's first request goes to the computer
     func ready() async {
         if state == .unknown { await check() }
+    }
+
+    /// The page is loading (the app opening it, the page's own Reload): the copy brought up to the computer's first,
+    /// so a reload opens the new files the page offered, not the same old page and the offer again (Nightdrive #4214;
+    /// before, the copy caught up only at the start and back in front). A look under way or just made does; with the
+    /// computer off, none: the page opens from the copy at once, and its requests look again.
+    func fresh() async {
+        if case .off = state { return }
+        if checking == nil, Date().timeIntervalSince(checkedAt) < Self.freshFor { return }
+        await check()
     }
 
     /// The page asked for the computer while it is off: look again, when the last look isn't recent

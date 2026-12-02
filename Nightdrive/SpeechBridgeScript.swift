@@ -11,10 +11,13 @@ import UIKit
 ///
 /// Version 3 (#4070): `settings()`, the page opening the app's computers and Hub (PlacesView), from its host name.
 ///
+/// Version 4 (Nightdrive #4214): nothing new to call: a page load (its own Reload) brings the computer's new files into
+/// the app's copy first (AppScheme, ComputerLink.fresh), so the page's "New version available" can simply reload.
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 3
+    static let version = 4
 
     @MainActor static var source: String { """
     (() => {
