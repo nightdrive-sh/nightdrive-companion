@@ -9,6 +9,7 @@ enum DebugHub {
     static func run(_ engine: HubEngine) async {
         let defaults = UserDefaults.standard
         guard defaults.bool(forKey: "hubprobe") else { return }
+        NSLog("hubprobe: start")
         if let w = defaults.string(forKey: "hub.write"), let eq = w.firstIndex(of: "=") {
             let path = String(w[..<eq]), text = String(w[w.index(after: eq)...])
             do {

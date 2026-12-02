@@ -114,7 +114,8 @@ final class SyncTests: XCTestCase {
         try await sync(phone, hub)
         try ipad.put("work/a.ics", "iPad's")
         let r = try await sync(ipad, hub)
-        // Tasks' own merge comes with #3401: until then the Hub's stays in place and the iPad's is kept aside
+        // Not tasks (no VTODO), so no merge: the Hub's stays in place and the iPad's is kept aside (TasksSyncTests
+        // has the merge of real tasks)
         XCTAssertEqual(r.keptBoth, ["work/a.ics"])
         XCTAssertEqual(ipad.text("work/a.ics"), "phone's")
         let kept = try FileManager.default.contentsOfDirectory(

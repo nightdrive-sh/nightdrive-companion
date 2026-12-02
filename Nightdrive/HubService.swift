@@ -1,4 +1,5 @@
 import BackgroundTasks
+import Network
 import Observation
 import UIKit
 
@@ -20,17 +21,30 @@ final class HubService {
     private(set) var status = HubStatus()
     let engine: HubEngine
     private var live: Task<Void, Never>?
+    /// The network coming back (or changing) is a sync at once, not at the end of the retry's pause (up to a minute)
+    private let path = NWPathMonitor()
 
     private init() {
         let (stream, out) = AsyncStream<HubStatus>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        engine = HubEngine(folder: .appDefault(device: UIDevice.current.model), rules: [TasksRule()], url: nil,
+        let device = UIDevice.current.model
+        engine = HubEngine(folder: .appDefault(device: device), rules: [TasksRule(device: device)], url: nil,
                            publish: { out.yield($0) })
         Task { [weak self] in
             for await s in stream { self?.status = s }
         }
+        let engine = engine
+        path.pathUpdateHandler = { p in
+            if p.status == .satisfied { Task { await engine.kick() } }
+        }
+        path.start(queue: DispatchQueue(label: "hub.path"))
     }
 
+    /// The Hub's address as last set: the Tasks view goes to the copy once there is one (TasksAPI), from the first
+    /// request on, before the engine's status says so
+    private(set) var hubURL: URL?
+
     func setHub(_ url: URL?) {
+        hubURL = url
         Task { await engine.setURL(url) }
     }
 

@@ -55,8 +55,57 @@ enum DebugProbe {
     }, 9000);
     """
 
+    /// tools/tasks-sim.sh's (`-tasksprobe YES`, Nightdrive #3401): the Tasks tab's rows and its sync line every 1.5 s,
+    /// and the steps of `-tasks.do` done once through the view's own buttons, as a person would: `view:ID` (a project),
+    /// `add:TITLE` (the sheet's Add), `done:TITLE` (the row's circle), separated by `|`
+    private static func tasksScript(_ steps: [String]) -> String {
+        let todo = (try? JSONSerialization.data(withJSONObject: steps)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        return """
+        (() => {
+          const say = d => window.webkit.messageHandlers.probe.postMessage(JSON.stringify({ what: "tasks", ...d }));
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          const errors = [];
+          window.addEventListener("error", e => errors.push(String(e.message)));
+          window.addEventListener("unhandledrejection", e => errors.push(String(e.reason)));
+          setTimeout(() => fetch("/api/tasks").then(r => r.text().then(t => say({ fetched: r.status, body: t.slice(0, 160) })),
+                                                     e => say({ fetched: String(e) })), 4000);
+          const row = t => [...document.querySelectorAll(".tk-row")].find(r => r.querySelector(".tk-title").textContent === t);
+          (async () => {
+            // tasks.js has made its view (and listens to the tabs) once .tk-head is there
+            for (let i = 0; i < 60 && !document.querySelector(".tk-head"); i++) await wait(250);
+            document.querySelector('[data-tab="tasks"]').click();
+            // The view's projects come with its first answer: Today and Upcoming are there before it
+            for (let i = 0; i < 120 && document.querySelectorAll(".tk-view").length < 3; i++) await wait(250);
+            for (const step of \(todo)) {
+              const at = step.indexOf(":"), op = step.slice(0, at), arg = step.slice(at + 1);
+              if (op === "view") document.querySelector(`[data-view="${arg}"]`)?.click();
+              if (op === "add") {
+                document.querySelector(".tk-add").click();
+                await wait(400);
+                document.querySelector(".tk-f-title").value = arg;
+                document.querySelector(".sheet .yes").click();
+              }
+              if (op === "done") row(arg)?.querySelector(".tk-check").click();
+              await wait(1200);
+              say({ step });
+            }
+          })();
+          setInterval(() => say({ view: !!document.querySelector(".tk-head"), errors, sync: document.querySelector(".tk-sync")?.textContent || "",
+            rows: [...document.querySelectorAll(".tk-row")].map(r => ({ t: r.querySelector(".tk-title").textContent,
+              n: r.querySelector(".tk-num")?.textContent || "new", d: r.classList.contains("done") })) }), 1500);
+        })();
+        """
+    }
+
     static func install(in config: WKWebViewConfiguration) {
         let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "tasksprobe") {
+            config.userContentController.add(Reporter(), name: "probe")
+            let steps = (defaults.string(forKey: "tasks.do") ?? "").split(separator: "|").map(String.init)
+            config.userContentController.addUserScript(
+                WKUserScript(source: tasksScript(steps), injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            return
+        }
         guard defaults.bool(forKey: "probe") || defaults.bool(forKey: "webprobe") else { return }
         config.userContentController.add(Reporter(), name: "probe")
         config.userContentController.addUserScript(

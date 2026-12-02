@@ -164,6 +164,11 @@ actor HubEngine {
                 await sync()
                 if Task.isCancelled { return }
             }
+            // A kick while that sync ran (a change here, a new address) had no wait to cut short: sync again now
+            if kicked {
+                due = true
+                continue
+            }
             let pause: Task<Bool, Never>
             if status.reach == .reachable && status.problem == nil {
                 fails = 0

@@ -5,6 +5,7 @@ import WebKit
 /// - its files come from the app's copy (WebCopy), with the computer's own headers (its Content-Security-Policy);
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
+/// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI);
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
 ///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null).
 @MainActor
@@ -38,7 +39,15 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         }
         let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
         let method = task.request.httpMethod ?? "GET"
-        if path.hasPrefix("/api/") {
+        if TasksAPI.handles(method: method, path: path) {
+            // The Tasks view: from the app's own copy, synced through the Hub (TasksAPI), the computer on or off
+            let body = Self.body(of: task.request)
+            Task {
+                let (status, json) = await TasksAPI.answer(method: method, path: path, query: parts.percentEncodedQuery,
+                                                           body: body)
+                self.answer(task, status, json: json)
+            }
+        } else if path.hasPrefix("/api/") {
             guard WebAPI.allows(method: method, path: path) else {
                 return answer(task, 403, json: ["error": "Not one of Companion's requests"])
             }

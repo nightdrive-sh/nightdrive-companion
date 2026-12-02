@@ -19,8 +19,10 @@ page (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app add
   the computer's name on the page to pick another or set the Hub's.
 - **Its own copy of Tasks from the [Hub](https://github.com/nightdrive-sh/nightdrive-hub).** Synced while it is open
   (another device's change is here within a second), when it goes to the background, and now and then in the
-  background; a change made without the Hub waits in the copy and goes when it answers. The views on that copy, for
-  when no computer is on, come next.
+  background; a change made without the Hub waits in the copy and goes when it answers. The page's Tasks tab reads
+  and writes that copy, never the computer: tasks are listed, added, ticked and edited with the computer off and with
+  no network. A task edited on two devices is merged field by field, as Nightdrive's Tasks does (the Hub's shared
+  cases hold both to it), and the fields the app doesn't know are kept as they came.
 
 It is in TestFlight for now.
 
@@ -49,5 +51,8 @@ groups: a new file in `Nightdrive/` needs no project edit.
   computer off, and a changed file at the next open.
 - `tools/hub-sim.sh`: the sync in the simulator against a test Hub: the copy, a change waiting while the Hub is
   away, and sent when it is back.
-- `tools/mac.sh COMMAND`: from another machine, copies the tree (and `../nightdrive-hub`) to the Mac and runs COMMAND
-  there.
+- `tools/tasks-sim.sh`: the Tasks tab in the simulator against a test Hub, a computer synced to it and Companion's
+  demo: with the computer's Companion off and the Hub away, a task added and another ticked; the Hub back, both on the
+  computer, and the new one's number in the app.
+- `tools/mac.sh COMMAND`: from another machine, copies the tree (and `../nightdrive-hub`, and Nightdrive's Hub and
+  Tasks code from `../dotfiles` or `$NIGHTDRIVE_DOTFILES`) to the Mac and runs COMMAND there.

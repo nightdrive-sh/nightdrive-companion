@@ -31,7 +31,10 @@ struct NightdriveApp: App {
             .tint(Palette.accent)
             .preferredColorScheme(.dark)
             .task {
-                await hub.engine.setURL(places.hub)
+                hub.setHub(places.hub)
+                // onChange(of: phase) doesn't fire for the phase the app starts in: the live sync would wait for the
+                // next time it comes to the front (a cold start with no sync, #3401)
+                if phase != .background { hub.enteredForeground() }
                 #if DEBUG
                 await DebugHub.run(hub.engine)
                 #endif
@@ -39,7 +42,8 @@ struct NightdriveApp: App {
         }
         .onChange(of: phase) { _, now in
             switch now {
-            case .active: hub.enteredForeground()
+            // Inactive too: open under a system alert (a permission's), the app is on screen and its views need the copy
+            case .active, .inactive: hub.enteredForeground()
             case .background: hub.enteredBackground()
             default: break
             }

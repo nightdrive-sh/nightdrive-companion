@@ -53,11 +53,19 @@ extension HubRule {
 }
 
 /// Tasks' collection (Nightdrive's plugins/tasks: a folder per list, an .ics file per task, and a task's attachments
-/// in its `.files` folder beside it). Its field-by-field merge, its numbers and its own way of keeping both sides come
-/// with the Tasks view in the app (#3401); until then the kept folder holds a lost side. The agreed versions of tasks
-/// are kept already, so that merge has its base from the first sync.
+/// in its `.files` folder beside it), as Nightdrive's config/hub/lib/tasks_rule.py has it (Nightdrive #3401):
+///
+/// - A task edited here and elsewhere is merged field by field from the version both last agreed on (TaskMerge, the
+///   port of Tasks' merge.py): a value that lost goes in the task's notes.
+/// - When it can't be (no agreed version: a first sync, a new Hub; a file that isn't a task), the Hub's stays in the
+///   task's place and this device's becomes a task of its own beside it, with a UID of its own and the device after its
+///   title ("Buy milk (iPhone)"), so both show and the person picks. It has no number: the first computer that syncs it
+///   gives it one (Nightdrive #4072), as for a task added here.
+/// - A task deleted elsewhere goes to the kept folder's trash (the default), never unlinked.
 struct TasksRule: HubRule {
     let name = "tasks"
+    /// This device's name in a merge's note and a kept copy's title ("iPhone")
+    var device = "this device"
 
     func accept(_ path: String) -> Bool {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
@@ -66,5 +74,30 @@ struct TasksRule: HubRule {
 
     func keepsBase(_ path: String) -> Bool {
         path.hasSuffix(".ics")
+    }
+
+    func merge(_ path: String, base: Data, mine: Data, theirs: Data) -> Data? {
+        guard keepsBase(path) else { return nil }
+        return TaskMerge.merge(base: base, mine: mine, theirs: theirs, here: device).map { Data($0.text.utf8) }
+    }
+
+    func keepBoth(_ path: String, _ data: Data, in folder: HubFolder) throws -> String? {
+        guard path.hasSuffix(".ics"), path.split(separator: "/").count == 2, var task = VTodo(data: data) else {
+            // A list's name renamed on two devices: the Hub's name stays, this one waits in the kept folder
+            let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
+            let dest = HubFolder.join(folder.kept("conflicts", name), "\(path) (\(folder.device) \(stamp))")
+            try HubFolder.write(HubFolder.free(dest), data)
+            return nil
+        }
+        let list = String(path.split(separator: "/")[0])
+        let uid = UUID().uuidString.lowercased()
+        task.put(ICSLine("UID", [], uid))
+        task.set("SUMMARY", "\(task.get("SUMMARY")) (\(device))")
+        // The original keeps its #N, which a session or a commit may name; a computer numbers the copy
+        task.remove(TasksCopy.number)
+        task.touch()
+        let copy = "\(list)/\(TasksCopy.fileName(uid))"
+        try HubFolder.write(folder.file(name, copy), task.data)
+        return copy
     }
 }
