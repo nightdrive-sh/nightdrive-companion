@@ -2,8 +2,11 @@
 
 Nightdrive's Companion as an app: your Claude Code sessions, Dictate and your Actions, from the computer running
 [Nightdrive](https://nightdrive.sh), over Tailscale. The app is a thin native shell: the views are Companion's own web
-page on the computer (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app adds what a web app can't
-have:
+page (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app adds what a web app can't have:
+
+- **It opens with the computer off.** The app keeps a copy of the page, brought up to date whenever the computer
+  answers (only the files that changed), and opens it from there. The computer's parts (Sessions, Dictate, Actions)
+  dim and say *isn't on* and when it was last seen; a change to the page reaches the app without a new build.
 
 - **The microphone, once.** iOS asks once, for the app, and the page never asks again (a web app on the home screen
   asks now and then).
@@ -42,6 +45,8 @@ groups: a new file in `Nightdrive/` needs no project edit.
   (speech recognition, microphone), and a screenshot.
 - `tools/test.sh`: the Hub sync's tests (`swift test`): the Hub's shared cases and the sync against a real Hub, the
   [nightdrive-hub](https://github.com/nightdrive-sh/nightdrive-hub) repo's server, from `../nightdrive-hub`.
+- `tools/web-sim.sh`: the page's copy in the simulator against Companion's demo: opened from the copy, with the
+  computer off, and a changed file at the next open.
 - `tools/hub-sim.sh`: the sync in the simulator against a test Hub: the copy, a change waiting while the Hub is
   away, and sent when it is back.
 - `tools/mac.sh COMMAND`: from another machine, copies the tree (and `../nightdrive-hub`) to the Mac and runs COMMAND

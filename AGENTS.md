@@ -9,7 +9,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `Nightdrive/`: the app. One file, one thing: `Machine` (a computer's address), `Places` + `Keychain` (the computers,
   the chosen one and the Hub, #4070), `PlacesView` + `HubSection` (their screen), `Reachability`, `CompanionView` (the
   page and the can't-reach screen), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
-  `MicrophonePermission` (answers the page's microphone request, so it never asks), `Dictation` (native speech
+  `MicrophonePermission` (answers the page's microphone request, so it never asks), `ComputerLink` (whether the
+  computer answers, when it was last seen), `AppScheme` + `ProxyLoad` (the page's own address `nightdrive://<host>-<port>/`:
+  its files from the copy, `/api/…` on to the computer, #4071), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
   microphone), `DebugProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background).
@@ -18,6 +20,10 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
   under Application Support/Hub (`HubFolder`), and the queue of outgoing changes is the copy against its manifest.
   Keep files ~200–400 lines, plan a new feature in small files from the start.
+- `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
+  like Hub/: `WebManifest` (Nightdrive's `GET /api/app/manifest`, `config/companion/lib/webfiles.py`), `WebCopy` (the
+  copy, synced whole or not at all), `WebAPI` (what the page may send on: any `/api/…` path, GET/HEAD/POST). Contract:
+  Nightdrive's protocol.md › The app's copy.
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.
 - Bundle ID `sh.nightdrive.app`, team 279G2UNHPN (Feature's, Ferry's), shown as *Nightdrive*.
@@ -33,6 +39,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   `../nightdrive-hub` there). `tools/mac.sh tools/hub-sim.sh`: the done-when of #4070 in the simulator, against a test
   Hub on the Mac's 127.0.0.1 (http only for loopback: `HubAddress`, `NSAllowsLocalNetworking`). Background refresh
   doesn't run in the simulator.
+- `tools/mac.sh tools/web-sim.sh`: #4071's done-when in the simulator, against Companion's demo on the Mac
+  (python3.12; mac.sh copies `$NIGHTDRIVE_COMPANION_WEB`, by default `../../dotfiles/config/companion`, to
+  `../nightdrive-companion-web`). The speech-recognition dialog stays over its screenshots (simctl can't grant it).
 - `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
   (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
   git-ignored). Each upload spends a build number (100 + commit count): commit first.

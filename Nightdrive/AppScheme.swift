@@ -1,0 +1,149 @@
+import Foundation
+import WebKit
+
+/// The page's own address in the app, `nightdrive://<computer>/` (Nightdrive #4071, protocol.md › The app's copy):
+/// - its files come from the app's copy (WebCopy), with the computer's own headers (its Content-Security-Policy);
+/// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
+///   `503 {"error": "<computer> isn't on"}` at once;
+/// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
+///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null).
+@MainActor
+final class AppScheme: NSObject, WKURLSchemeHandler {
+    nonisolated static let scheme = "nightdrive"
+
+    let link: ComputerLink
+    /// The loads under way, by their task: a stopped one is answered no more (WebKit raises on it)
+    private var live: [ObjectIdentifier: WKURLSchemeTask] = [:]
+    private var proxies: [ObjectIdentifier: ProxyLoad] = [:]
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForResource = 7 * 24 * 3600     // the event stream stays open as long as the page
+        // Callbacks on the main queue: ProxyLoad answers the page's task there
+        return URLSession(configuration: config, delegate: nil, delegateQueue: .main)
+    }()
+
+    init(link: ComputerLink) {
+        self.link = link
+    }
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        let id = ObjectIdentifier(task)
+        live[id] = task
+        guard let url = task.request.url,
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return answer(task, 400, json: ["error": "Not an address"])
+        }
+        let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
+        let method = task.request.httpMethod ?? "GET"
+        if path.hasPrefix("/api/") {
+            guard WebAPI.allows(method: method, path: path) else {
+                return answer(task, 403, json: ["error": "Not one of Companion's requests"])
+            }
+            Task { await self.forward(task, path: path, query: parts.percentEncodedQuery) }
+        } else if path == "/app/info" {
+            Task { await self.info(task) }
+        } else {
+            let name = path == "/" ? nil : String(path.dropFirst()).removingPercentEncoding
+            Task { await self.serve(task, name: name) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+        let id = ObjectIdentifier(task)
+        live[id] = nil
+        proxies.removeValue(forKey: id)?.cancel()
+    }
+
+    // MARK: The copy
+
+    private func serve(_ task: any WKURLSchemeTask, name: String?) async {
+        let manifest = await link.copy.manifest
+        guard let manifest, let file = await link.copy.file(name ?? manifest.index) else {
+            return answer(task, 404, json: ["error": "Not found"])
+        }
+        answer(task, 200, body: file.data, type: file.type)
+    }
+
+    private func info(_ task: any WKURLSchemeTask) async {
+        let web = await link.copy.manifest?.version
+        let seen = link.seen.map { Int($0.timeIntervalSince1970 * 1000) }
+        answer(task, 200, json: ["web": web as Any, "host": link.name, "seen": seen as Any])
+    }
+
+    // MARK: The computer
+
+    private func forward(_ task: any WKURLSchemeTask, path: String, query: String?) async {
+        await link.ready()
+        let id = ObjectIdentifier(task)
+        guard live[id] != nil else { return }
+        if case .off = link.state {
+            link.recheckIfDue()
+            return answer(task, 503, json: ["error": "\(link.name) isn't on"])
+        }
+        var target = URLComponents(url: link.machine, resolvingAgainstBaseURL: false)!
+        target.percentEncodedPath = path
+        target.percentEncodedQuery = query
+        guard let url = target.url else { return answer(task, 400, json: ["error": "Not an address"]) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: WebAPI.isStream(path) ? 30 : 15)
+        request.httpMethod = task.request.httpMethod ?? "GET"
+        for name in WebAPI.requestHeaders {
+            if let value = task.request.value(forHTTPHeaderField: name) { request.setValue(value, forHTTPHeaderField: name) }
+        }
+        request.httpBody = Self.body(of: task.request)
+        let load = ProxyLoad(task: task, link: link, headers: await headers()) { [weak self] in
+            self?.live[id] = nil
+            self?.proxies[id] = nil
+        }
+        proxies[id] = load
+        load.start(request, in: session)
+    }
+
+    /// The page's body: WebKit hands a fetch's either as data or as a stream
+    private static func body(of request: URLRequest) -> Data? {
+        if let data = request.httpBody { return data }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+        while true {
+            let n = stream.read(&buffer, maxLength: buffer.count)
+            if n <= 0 { break }
+            data.append(buffer, count: n)
+        }
+        return data
+    }
+
+    // MARK: Answers
+
+    /// The computer's headers for every file and answer: its Content-Security-Policy and the rest (webfiles.py)
+    private func headers() async -> [String: String] {
+        await link.copy.manifest?.headers ?? [:]
+    }
+
+    private func answer(_ task: any WKURLSchemeTask, _ status: Int, json: [String: Any]) {
+        let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data("{}".utf8)
+        answer(task, status, body: data, type: "application/json")
+    }
+
+    private func answer(_ task: any WKURLSchemeTask, _ status: Int, body: Data, type: String) {
+        let id = ObjectIdentifier(task)
+        Task {
+            var fields = await headers()
+            // Checked after the wait, on the main actor: a task stopped meanwhile is answered no more
+            guard live.removeValue(forKey: id) != nil, let url = task.request.url else { return }
+            fields["Content-Type"] = type
+            fields["Content-Length"] = String(body.count)
+            fields["Cache-Control"] = "no-cache"
+            guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                                 headerFields: fields) else { return }
+            task.didReceive(response)
+            task.didReceive(body)
+            task.didFinish()
+        }
+    }
+}

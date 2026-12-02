@@ -36,11 +36,32 @@ enum DebugProbe {
     })();
     """
 
+    /// tools/web-sim.sh's (`-webprobe YES`, #4071): where the page came from and what it shows, a few seconds after it
+    /// loads: the computer's parts dimmed or not, their note, the reload offer, app.css's `--probe` (the test's changed
+    /// file), and a POST's answer (its body reached the computer: Away on)
+    private static let webScript = """
+    // A POST with a body through the app (AppScheme → the computer): the demo's Away switch, on
+    let posted = "";
+    setTimeout(() => fetch("/api/presence", { method: "POST", body: JSON.stringify({ away: true }),
+                                              headers: { "Content-Type": "application/json", "X-Companion": "1" } })
+      .then(r => { posted = String(r.status); }, e => { posted = String(e); }), 3000);
+    setTimeout(() => {
+      const say = data => window.webkit.messageHandlers.probe.postMessage(JSON.stringify({ what: "web", ...data }));
+      say({ url: location.href, off: document.body.classList.contains("machine-off"),
+            note: document.querySelector(".sessions")?.dataset.off || "",
+            reload: !!document.querySelector(".update"), tiles: document.querySelectorAll(".tile").length,
+            posted, away: !!document.querySelector(".presence.away"),
+            probe: getComputedStyle(document.documentElement).getPropertyValue("--probe").trim() });
+    }, 9000);
+    """
+
     static func install(in config: WKWebViewConfiguration) {
-        guard UserDefaults.standard.bool(forKey: "probe") else { return }
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: "probe") || defaults.bool(forKey: "webprobe") else { return }
         config.userContentController.add(Reporter(), name: "probe")
         config.userContentController.addUserScript(
-            WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+            WKUserScript(source: defaults.bool(forKey: "probe") ? script : webScript, injectionTime: .atDocumentEnd,
+                         forMainFrameOnly: true))
     }
 
     private final class Reporter: NSObject, WKScriptMessageHandler {

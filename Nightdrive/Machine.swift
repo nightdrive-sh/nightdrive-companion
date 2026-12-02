@@ -23,9 +23,15 @@ enum Machine {
         guard var parts = URLComponents(string: s), let host = parts.host, !host.isEmpty else {
             return .failure(.invalid)
         }
-        guard parts.scheme?.lowercased() == "https" else { return .failure(.notHTTPS) }
-        guard host.contains(".") else { return .failure(.shortName) }
-        if parts.port == nil { parts.port = port }
+        // Plain http only for Companion's demo on this device's own loopback (the simulator's, tools/web-sim.sh)
+        let loopback = ["127.0.0.1", "localhost", "::1"].contains(host.lowercased())
+        if parts.scheme?.lowercased() == "http" && loopback && parts.port != nil {
+            parts.scheme = "http"
+        } else {
+            guard parts.scheme?.lowercased() == "https" else { return .failure(.notHTTPS) }
+            guard host.contains(".") else { return .failure(.shortName) }
+            if parts.port == nil { parts.port = port }
+        }
         parts.host = host.lowercased()
         if parts.path.isEmpty { parts.path = "/" }
         guard let url = parts.url else { return .failure(.invalid) }
@@ -36,9 +42,17 @@ enum Machine {
     /// a session's text) opens in Safari, and gets no microphone.
     static func isSameOrigin(_ url: URL?, as machine: URL) -> Bool {
         guard let url else { return false }
+        if url.scheme?.lowercased() == AppScheme.scheme { return url.host?.lowercased() == appURL(machine).host }
         return url.scheme?.lowercased() == machine.scheme?.lowercased()
             && url.host?.lowercased() == machine.host?.lowercased()
             && (url.port ?? 443) == (machine.port ?? 443)
+    }
+
+    /// Where the app opens the computer's page from its own copy (#4071): `nightdrive://<host>-<port>/`, an origin per
+    /// computer, so each page keeps its own storage (WebCopy, AppScheme)
+    static func appURL(_ machine: URL) -> URL {
+        let host = (machine.host ?? "computer").lowercased()
+        return URL(string: "\(AppScheme.scheme)://\(host)-\(machine.port ?? 443)/")!
     }
 }
 

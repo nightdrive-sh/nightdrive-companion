@@ -1,10 +1,13 @@
 import SwiftUI
 import WebKit
 
-/// Companion's page from the computer, in a WKWebView that keeps its storage (the page's slots and choices) and lets the
-/// page reach the safe area itself (its viewport-fit=cover). A new `attempt` loads the page again (Try again).
+/// Companion's page, in a WKWebView that keeps its storage (the page's slots and choices) and lets the page reach the
+/// safe area itself (its viewport-fit=cover). It opens `start`: the app's copy (nightdrive://, served by `scheme`,
+/// AppScheme), or the computer itself when its Nightdrive has no copy to give. A new `attempt` loads it again.
 struct CompanionWebView: UIViewRepresentable {
+    let start: URL
     let machine: URL
+    let scheme: AppScheme
     let attempt: Int
     let remote: RemoteMicrophone
     let failed: (String?) -> Void
@@ -18,16 +21,16 @@ struct CompanionWebView: UIViewRepresentable {
         let speech: SpeechBridge
         var attempt = 0
 
-        init(machine: URL, remote: RemoteMicrophone, failed: @escaping (String?) -> Void,
+        init(start: URL, machine: URL, remote: RemoteMicrophone, failed: @escaping (String?) -> Void,
              settings: @escaping () -> Void) {
-            navigation = WebNavigation(machine: machine, failed: failed)
+            navigation = WebNavigation(machine: machine, start: start, failed: failed)
             permission = MicrophonePermission(machine: machine)
             speech = SpeechBridge(machine: machine, remote: remote, settings: settings)
         }
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(machine: machine, remote: remote, failed: failed, settings: settings)
+        Coordinator(start: start, machine: machine, remote: remote, failed: failed, settings: settings)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -35,6 +38,8 @@ struct CompanionWebView: UIViewRepresentable {
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        // The page's own address in the app: its files from the copy, its requests on to the computer
+        config.setURLSchemeHandler(scheme, forURLScheme: AppScheme.scheme)
         // Native dictation for the page's hold-to-talk buttons (web/speech.js takes it over the browser's own)
         context.coordinator.speech.install(in: config)
         #if DEBUG
@@ -56,7 +61,7 @@ struct CompanionWebView: UIViewRepresentable {
         #if DEBUG
         web.isInspectable = true    // Safari › Develop on the Mac
         #endif
-        web.load(URLRequest(url: machine))
+        web.load(URLRequest(url: start))
         return web
     }
 
@@ -65,7 +70,7 @@ struct CompanionWebView: UIViewRepresentable {
         context.coordinator.speech.settings = settings
         if attempt != context.coordinator.attempt {
             context.coordinator.attempt = attempt
-            web.load(URLRequest(url: machine))
+            web.load(URLRequest(url: start))
         }
     }
 }

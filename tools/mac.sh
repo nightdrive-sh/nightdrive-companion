@@ -19,4 +19,9 @@ HUB_REPO=${NIGHTDRIVE_HUB:-../nightdrive-hub}
 if [ -d "$HUB_REPO/hub" ]; then
   rsync -a --delete --exclude .git/ --exclude __pycache__/ "$HUB_REPO/" "$HOST:Projects/nightdrive-hub/"
 fi
+# Companion's page beside it, for the app's copy in the simulator (tools/web-sim.sh): Nightdrive's config/companion
+WEB_REPO=${NIGHTDRIVE_COMPANION_WEB:-../../dotfiles/config/companion}
+if [ -f "$WEB_REPO/lib/server.py" ]; then
+  rsync -a --delete --exclude __pycache__/ "$WEB_REPO/" "$HOST:Projects/nightdrive-companion-web/"
+fi
 ssh "$HOST" "cd $REMOTE_DIR && $(printf '%q ' "$@")"

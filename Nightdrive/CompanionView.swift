@@ -3,10 +3,18 @@ import SwiftUI
 /// The app once it knows the computer: Companion's page, and over it, when the computer can't be reached, why, with
 /// Try again and Change computer; and while the computer listens through this device, the shell's own banner (#3173).
 /// `change` opens the computers and the Hub (PlacesView): from the can't-reach screen, and from the page (bridge 3).
+///
+/// The page opens from the app's copy (Nightdrive #4071): at once when there is one, the computer on or off (its
+/// parts on the page then dim and say so), and it is brought up to date meanwhile; the first time, once the copy has
+/// come. Only with no copy and no computer is there nothing to show but why. A Nightdrive before #4071 has no copy to
+/// give: its page is opened from the computer, as before.
 struct CompanionView: View {
     let machine: URL
     let change: () -> Void
 
+    @State private var link: ComputerLink?
+    @State private var scheme: AppScheme?
+    @State private var start: URL?
     @State private var failure: String?
     @State private var attempt = 0
     @State private var remote = RemoteMicrophone()
@@ -14,22 +22,58 @@ struct CompanionView: View {
 
     var body: some View {
         ZStack {
-            CompanionWebView(machine: machine, attempt: attempt, remote: remote, failed: { failure = $0 },
-                             settings: change)
-                .ignoresSafeArea()
-                .id(machine)
+            if let start, let scheme {
+                CompanionWebView(start: start, machine: machine, scheme: scheme, attempt: attempt, remote: remote,
+                                 failed: { failure = $0 }, settings: change)
+                    .ignoresSafeArea()
+                    .id(start)
+            } else {
+                Palette.background.ignoresSafeArea()
+            }
             if remote.listening {
                 MicrophoneBanner(host: machine.host?.split(separator: ".").first.map(String.init) ?? "the computer")
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             if let failure {
-                UnreachableView(machine: machine, reason: failure, retry: { attempt += 1 }, change: change)
+                UnreachableView(machine: machine, reason: failure, retry: retry, change: change)
             }
         }
         .animation(.easeOut(duration: 0.2), value: remote.listening)
-        // Back from the background with the error showing (Tailscale was off): try again by itself
+        .task(id: machine) { await open() }
+        // Back in front: the error showing (Tailscale was off) tries again; otherwise a look at the computer, which
+        // brings the page's new files (the open page offers to reload)
         .onChange(of: phase) { _, now in
-            if now == .active && failure != nil { attempt += 1 }
+            guard now == .active else { return }
+            if failure != nil { retry() } else { Task { await link?.check() } }
+        }
+    }
+
+    private func open() async {
+        let link = ComputerLink(machine: machine)
+        self.link = link
+        scheme = AppScheme(link: link)
+        start = nil
+        failure = nil
+        if await link.copy.hasCopy {
+            start = Machine.appURL(machine)
+            await link.check()
+            return
+        }
+        await link.check()
+        switch link.state {
+        case .on: start = Machine.appURL(machine)
+        case .old: start = machine
+        case .off(let why): failure = why
+        case .unknown: break
+        }
+    }
+
+    private func retry() {
+        if start != nil {
+            failure = nil
+            attempt += 1
+        } else {
+            Task { await open() }
         }
     }
 }

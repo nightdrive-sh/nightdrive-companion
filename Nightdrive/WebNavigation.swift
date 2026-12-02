@@ -2,15 +2,19 @@ import UIKit
 import WebKit
 
 /// Where the web view may go, and what the app shows when the computer can't be reached. The computer's own pages stay
-/// in the app; any other link opens in Safari. A load that fails, or a page the computer refuses (403: not its own
-/// Tailscale user), is handed to `failed` with words for the user; a load that works clears it.
+/// in the app (from its copy, nightdrive://, or from the computer); any other link opens in Safari. A load that fails,
+/// or a page the computer refuses (403: not its own Tailscale user), is handed to `failed` with words for the user; a
+/// load that works clears it.
 @MainActor
 final class WebNavigation: NSObject, WKNavigationDelegate {
     let machine: URL
+    /// The page's address: the app's copy (Machine.appURL), or the computer's own for a Nightdrive before #4071
+    let start: URL
     var failed: (String?) -> Void
 
-    init(machine: URL, failed: @escaping (String?) -> Void) {
+    init(machine: URL, start: URL, failed: @escaping (String?) -> Void) {
         self.machine = machine
+        self.start = start
         self.failed = failed
     }
 
@@ -59,7 +63,7 @@ final class WebNavigation: NSObject, WKNavigationDelegate {
 
     /// iOS ends a web view's content process now and then (memory, a long time in the background): load it again
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.load(URLRequest(url: machine))
+        webView.load(URLRequest(url: start))
     }
 
     private func report(_ error: Error) {
