@@ -3,8 +3,18 @@
 Nightdrive's Companion as an app: your Claude Code sessions, Dictate and your Actions, from the computer running
 [Nightdrive](https://nightdrive.sh), over Tailscale. The app is a thin native shell: the views are Companion's own web
 page on the computer (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app adds what a web app can't
-have. Today that is a microphone permission that stays: iOS asks once, for the app, and the page never asks again.
-Next: native dictation, the iPad as the computer's microphone, notifications, the desktop over VNC, Face ID.
+have:
+
+- **The microphone, once.** iOS asks once, for the app, and the page never asks again (a web app on the home screen
+  asks now and then).
+- **Native dictation.** The page's hold-to-talk buttons use Apple's speech recognition on the device, through a bridge
+  the app gives the page (Nightdrive's `config/companion/protocol.md` › The app).
+- **The computer's microphone.** With the computer's lid closed, its dictation key listens through the app while it is
+  open in front: it shows *Listening for <computer>*, and keeps the screen on while charging (`docs/companion.md`).
+
+Next: pairing and several computers, and the Hub's address for Companion without a computer.
+
+It is in TestFlight for now.
 
 ## Using it
 
