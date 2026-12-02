@@ -4,7 +4,7 @@
 # copies beside this tree as ../nightdrive-companion-web) and its snapshot written to the Hub by Companion's own
 # writer (lib/snapshot.py, with Nightdrive's config/hub/lib from ../nightdrive-computer), as its server does before it
 # stops. With the computer on, the live tiles; with it off, the app shows the snapshot dimmed, a session's question and
-# last line, the time it was read and no buttons, and a tap on a Tasks run's tile asks for its task; with the computer
+# last line, the time it was read and no buttons, and a tap on a Tasks run's tile opens its task in the Tasks view (#4192); with the computer
 # back, the live tiles again. Prints each check and saves build/snap-*.png. Runs on the Mac (from Linux: tools/mac.sh
 # tools/snapshot-sim.sh). DEVICE is a simulator's name, by default an iPad. Exit 1 when a check fails.
 set -euo pipefail
@@ -46,6 +46,20 @@ demo_start() {
 demo_stop() { if [ -n "$DEMO_PID" ]; then kill "$DEMO_PID" 2>/dev/null || true; wait "$DEMO_PID" 2>/dev/null || true; fi; DEMO_PID=; }
 cleanup() { hub_stop || true; demo_stop || true; xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true; rm -rf "$DATA"; }
 trap cleanup EXIT
+
+# The computer's Tasks, the run's task among them, on the Hub (the app's Tasks view reads its copy from there, #4192)
+computer() {
+  HOME="$DATA/computer" XDG_CONFIG_HOME="$DATA/computer/config" XDG_STATE_HOME="$DATA/computer/state" \
+  XDG_DATA_HOME="$DATA/computer/data" NIGHTDRIVE_TASKS_DIR="$DATA/computer/tasks" NIGHTDRIVE_HUB_NO_TIMER=1 \
+    "$PYTHON" "$COMPUTER/config/hub/lib/cli.py" "$@"
+}
+seed_task() {   # NUMBER TITLE: a task in the computer's Nightdrive list
+  mkdir -p "$DATA/computer/tasks/nightdrive"
+  printf 'Nightdrive\n' >"$DATA/computer/tasks/nightdrive/displayname"
+  { printf 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Nightdrive//Tasks//EN\r\nBEGIN:VTODO\r\nUID:task-%s\r\n' "$1"
+    printf 'DTSTAMP:20261201T080000Z\r\nCREATED:20261201T080000Z\r\nSUMMARY:%s\r\nX-NIGHTDRIVE-NUMBER:%s\r\n' "$2" "$1"
+    printf 'STATUS:NEEDS-ACTION\r\nEND:VTODO\r\nEND:VCALENDAR\r\n'; } >"$DATA/computer/tasks/nightdrive/task-$1.ics"
+}
 
 # The computer's server writes its sessions as it stops: here the demo's sessions, through the same writer
 write_snapshot() {
@@ -95,6 +109,9 @@ mkdir -p build
 
 echo "==> the computer on: the live tiles"
 hub_start
+seed_task 3919 "Companion: Tasks' runs"
+computer join "http://127.0.0.1:$PORT" --no-timer >/dev/null
+check "the run's task is on the Hub" curl -sf "http://127.0.0.1:$PORT/v1/c/tasks/files/nightdrive/task-3919.ics"
 demo_start
 launch
 check "the live sessions show, no snapshot" says '"off":false,"shown":false,"live":[1-9]'
@@ -113,6 +130,7 @@ check "a session's open question" says '"text":"Which order should threads sort 
 check "a session's last line" says '"text":"Keep the old relay port as a fallback'
 check "no buttons on its tiles" no_buttons
 check "a Tasks run's tile asks for its task" says '"tapped":3919'
+check "and opens it in the Tasks view" says '"app":"tasks","sheet":"#3919 · Nightdrive[^"]*Companion: Tasks'"'"' runs"'
 shot off
 
 echo "==> the computer back: live again"
