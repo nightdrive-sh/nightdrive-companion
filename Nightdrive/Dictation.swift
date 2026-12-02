@@ -24,6 +24,9 @@ final class Dictation {
     private var listening = false
     private var generation = 0      // a start whose permission came after another start (or abort) does nothing
 
+    /// Words the page's talk is full of, spelled as they should come out
+    private static let vocabulary = ["Nightdrive", "Companion", "Claude", "Deck", "Ferry"]
+
     var isActive: Bool { report != nil }
 
     /// Starts listening in `lang` (a BCP 47 tag such as fi-FI; "fi" alone finds the language's first locale).
@@ -84,6 +87,8 @@ final class Dictation {
         request.shouldReportPartialResults = true
         request.taskHint = .dictation
         request.addsPunctuation = true          // as the keyboard's dictation does
+        // Names the recognizer doesn't know: without them "Nightdrive" came out as "Knight Drive"
+        request.contextualStrings = Self.vocabulary
         self.request = request
 
         Self.tap(engine.inputNode, into: request)
