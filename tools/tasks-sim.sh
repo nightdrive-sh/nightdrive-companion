@@ -151,6 +151,26 @@ check "the ticked task is done on the computer" has "$DATA/computer/tasks/home/b
 check "the number reaches the open app" rows_say '"t":"Buy coffee","n":"#42"'
 shot numbered
 
+echo "==> a task's page (Nightdrive #4199): its note, its conversation and its field with the computer on; read only off"
+# One with a session the demo has a conversation for (Companion's taskruns.DEMO_THREADS) and a note with boxes
+seed "$DATA/computer/tasks/nightdrive/release.ics" release 4101 "Release notes for 0.7" "CATEGORIES:feature" \
+  "X-NIGHTDRIVE-SESSION:demo-session-4101" "DESCRIPTION:Draft from the release lines.\\n\\n- [x] Gather the lines (#3706)\\n- [ ] The picture"
+computer sync --quiet || true
+demo_start
+launch "view:nightdrive|open:Release notes for 0.7"
+check "its page opens, with its note" probe_says '"page":"Release notes for 0.7"'
+sleep 4     # the check may read the last launch's lines: the page has its time to come
+shot page-note
+launch "view:nightdrive|open:Release notes for 0.7|pane:1"
+check "its conversation, from the computer, and the field" probe_says '"page":"Release notes for 0.7","msgs":[1-9][0-9]*,"field":true,"off":""'
+sleep 4     # the check may read the last launch's lines: the page has its time to come
+shot page-claude
+demo_stop
+launch "view:nightdrive|open:Release notes for 0.7|pane:1"
+check "the computer off: the conversation as kept, no field" probe_says '"page":"Release notes for 0.7","msgs":[1-9][0-9]*,"field":false,"off":"[^"]*The computer is off'
+sleep 4     # the check may read the last launch's lines: the page has its time to come
+shot page-offline
+
 echo "      $(last_rows)"
-echo "==> screenshots: build/tasks-online.png build/tasks-needs.png build/tasks-offline.png build/tasks-needs-offline.png build/tasks-numbered.png"
+echo "==> screenshots: build/tasks-online.png build/tasks-needs.png build/tasks-offline.png build/tasks-needs-offline.png build/tasks-numbered.png build/tasks-page-{note,claude,offline}.png"
 exit $fail

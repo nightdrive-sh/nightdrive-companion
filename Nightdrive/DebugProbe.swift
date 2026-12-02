@@ -57,7 +57,9 @@ enum DebugProbe {
 
     /// tools/tasks-sim.sh's (`-tasksprobe YES`, Nightdrive #3401): the Tasks tab's rows and its sync line every 1.5 s,
     /// and the steps of `-tasks.do` done once through the view's own buttons, as a person would: `view:ID` (a project),
-    /// `add:TITLE` (the sheet's Add), `done:TITLE` (the row's circle), separated by `|`
+    /// `add:TITLE` (the sheet's Add), `done:TITLE` (the row's circle), `open:TITLE` (the task's page, Nightdrive #4199),
+    /// `pane:N` (its Note | Claude switch), separated by `|`; the page's title, its conversation's lines, whether it
+    /// has its field and its off line are said with the rows
     private static func tasksScript(_ steps: [String]) -> String {
         let todo = (try? JSONSerialization.data(withJSONObject: steps)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         return """
@@ -69,6 +71,10 @@ enum DebugProbe {
           window.addEventListener("unhandledrejection", e => errors.push(String(e.reason)));
           setTimeout(() => fetch("/api/tasks").then(r => r.text().then(t => say({ fetched: r.status, body: t.slice(0, 160) })),
                                                      e => say({ fetched: String(e) })), 4000);
+          // the computer's part of a task's page (Nightdrive #4199): passed on to it, never the app's
+          for (const path of ["/api/tasks/live", "/api/tasks/4101/thread"])
+            setTimeout(() => fetch(path).then(r => r.text().then(t => say({ asked: path, status: r.status, body: t.slice(0, 120) })),
+                                              e => say({ asked: path, status: String(e) })), 6000);
           const row = t => [...document.querySelectorAll(".tk-row")].find(r => r.querySelector(".tk-title").textContent === t);
           (async () => {
             // tasks.js has made its view (and listens to the tabs) once .tk-head is there
@@ -87,13 +93,19 @@ enum DebugProbe {
                 document.querySelector(".sheet .yes").click();
               }
               if (op === "done") row(arg)?.querySelector(".tk-check").click();
+              if (op === "open") row(arg)?.querySelector(".tk-title").click();
+              if (op === "pane") document.querySelector(`.tp-segs [data-pane="${arg}"]`)?.click();
               await wait(1200);
               say({ step });
             }
           })();
           setInterval(() => say({ view: !!document.querySelector(".tk-head"), errors, sync: document.querySelector(".tk-sync")?.textContent || "",
             rows: [...document.querySelectorAll(".tk-row")].map(r => ({ t: r.querySelector(".tk-title").textContent,
-              n: r.querySelector(".tk-num")?.textContent || "new", d: r.classList.contains("done") })) }), 1500);
+              n: r.querySelector(".tk-num")?.textContent || "new", d: r.classList.contains("done") })),
+            page: document.querySelector(".tk-app.paged .tp-title")?.textContent || "",
+            msgs: document.querySelectorAll(".tk-app.paged .tt-log .msg").length,
+            field: !!document.querySelector(".tk-app.paged .tt-write:not([hidden])"),
+            off: document.querySelector(".tk-app.paged .tt-off:not([hidden])")?.textContent || "" }), 1500);
         })();
         """
     }
