@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The app once it knows the computer: Companion's page, and over it, when the computer can't be reached, why, with
 /// Try again and Change computer; and while the computer listens through this device, the shell's own banner (#3173).
+/// `change` opens the computers and the Hub (PlacesView): from the can't-reach screen, and from the page (bridge 3).
 struct CompanionView: View {
     let machine: URL
     let change: () -> Void
@@ -13,7 +14,8 @@ struct CompanionView: View {
 
     var body: some View {
         ZStack {
-            CompanionWebView(machine: machine, attempt: attempt, remote: remote, failed: { failure = $0 })
+            CompanionWebView(machine: machine, attempt: attempt, remote: remote, failed: { failure = $0 },
+                             settings: change)
                 .ignoresSafeArea()
                 .id(machine)
             if remote.listening {

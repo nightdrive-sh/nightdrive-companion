@@ -1,27 +1,48 @@
 import SwiftUI
 
 /// Nightdrive on an iPad or an iPhone: a thin native shell around Companion's page on the computer (Nightdrive's
-/// config/companion/web). The views stay on the web; the shell does only what a web app can't: the microphone permission
-/// kept for good (MicrophonePermission), and later native dictation, push, VNC and Face ID.
+/// config/companion/web). The views stay on the web; the shell does what a web app can't: the microphone permission
+/// kept for good (MicrophonePermission), native dictation, several computers (Places), and the Hub's copy of Tasks
+/// for when no computer is on (HubService, Nightdrive #4061).
 @main
 struct NightdriveApp: App {
-    @State private var machine = Machine.saved
+    @State private var places = Places()
+    @State private var showPlaces = false
+    @Environment(\.scenePhase) private var phase
+    private let hub = HubService.shared
+
+    init() {
+        HubService.registerBackground()
+    }
 
     var body: some Scene {
         WindowGroup {
             Group {
-                if let machine {
-                    CompanionView(machine: machine, change: { self.machine = nil })
+                if let machine = places.current {
+                    CompanionView(machine: machine, change: { showPlaces = true })
+                        .sheet(isPresented: $showPlaces) {
+                            PlacesView(places: places, hub: hub, close: { showPlaces = false })
+                        }
                 } else {
-                    SetupView(done: { url in
-                        Machine.saved = url
-                        self.machine = url
-                    }, current: Machine.saved)
+                    PlacesView(places: places, hub: hub, close: nil)
                 }
             }
             .background(Palette.background)
             .tint(Palette.accent)
             .preferredColorScheme(.dark)
+            .task {
+                await hub.engine.setURL(places.hub)
+                #if DEBUG
+                await DebugHub.run(hub.engine)
+                #endif
+            }
+        }
+        .onChange(of: phase) { _, now in
+            switch now {
+            case .active: hub.enteredForeground()
+            case .background: hub.enteredBackground()
+            default: break
+            }
         }
     }
 }

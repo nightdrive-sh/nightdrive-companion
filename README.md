@@ -12,7 +12,12 @@ have:
 - **The computer's microphone.** With the computer's lid closed, its dictation key listens through the app while it is
   open in front: it shows *Listening for <computer>*, and keeps the screen on while charging (`docs/companion.md`).
 
-Next: pairing and several computers, and the Hub's address for Companion without a computer.
+- **Several computers and the Hub.** It keeps their addresses in the Keychain and shows whether each answers; tap
+  the computer's name on the page to pick another or set the Hub's.
+- **Its own copy of Tasks from the [Hub](https://github.com/nightdrive-sh/nightdrive-hub).** Synced while it is open
+  (another device's change is here within a second), when it goes to the background, and now and then in the
+  background; a change made without the Hub waits in the copy and goes when it answers. The views on that copy, for
+  when no computer is on, come next.
 
 It is in TestFlight for now.
 
@@ -21,7 +26,8 @@ It is in TestFlight for now.
 1. On the computer, turn Companion on (Settings › Companion, or `nightdrive companion on`). It shows the address,
    `https://<computer>.<tailnet>.ts.net:8443`.
 2. Tailscale on, on the iPad or iPhone too, logged in as the same user.
-3. Open the app and type or paste the address. It remembers it.
+3. Open the app and type or paste the address. It remembers it; more computers and the Hub's address (what the
+   Hub's install printed, `https://hub.<tailnet>.ts.net:8470`) are on the same screen, under the computer's name.
 
 Only the computer's own Tailscale user gets in, as with the web app. If the computer can't be reached, the app says why,
 with *Try again* and *Change computer*.
@@ -34,4 +40,9 @@ groups: a new file in `Nightdrive/` needs no project edit.
 - `./build.sh`: archive, sign and upload to TestFlight (`--archive-only` to check the build without credentials).
 - `tools/sim.sh URL`: the debug build in the simulator, with the page at URL and a check of what the page gets
   (speech recognition, microphone), and a screenshot.
-- `tools/mac.sh COMMAND`: from another machine, copies the tree to the Mac and runs COMMAND there.
+- `tools/test.sh`: the Hub sync's tests (`swift test`): the Hub's shared cases and the sync against a real Hub, the
+  [nightdrive-hub](https://github.com/nightdrive-sh/nightdrive-hub) repo's server, from `../nightdrive-hub`.
+- `tools/hub-sim.sh`: the sync in the simulator against a test Hub: the copy, a change waiting while the Hub is
+  away, and sent when it is back.
+- `tools/mac.sh COMMAND`: from another machine, copies the tree (and `../nightdrive-hub`) to the Mac and runs COMMAND
+  there.

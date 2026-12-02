@@ -9,10 +9,12 @@ import UIKit
 /// MicrophoneBanner), and `microphone(wanted)`, the page saying whether the computer wants this device as its
 /// microphone (RemoteMicrophone keeps the screen on then, while charging).
 ///
+/// Version 3 (#4070): `settings()`, the page opening the app's computers and Hub (PlacesView), from its host name.
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 2
+    static let version = 3
 
     @MainActor static var source: String { """
     (() => {
@@ -62,9 +64,10 @@ enum SpeechBridgeScript {
       };
 
       const microphone = wanted => handler.postMessage({ id: 0, op: "microphone", wanted: wanted === true });
+      const settings = () => handler.postMessage({ id: 0, op: "settings" });
 
       window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
-                                          SpeechRecognition, microphone, _speech: event });
+                                          SpeechRecognition, microphone, settings, _speech: event });
     })();
     """ }
 

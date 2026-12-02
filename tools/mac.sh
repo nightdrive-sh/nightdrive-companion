@@ -14,4 +14,9 @@ REMOTE_DIR=Projects/nightdrive-companion
 # .git goes too: the build number is the commit count. The Mac's build/ and .env stay (excluded, so --delete leaves them).
 ssh "$HOST" "mkdir -p $REMOTE_DIR"
 rsync -a --delete --exclude build/ --exclude .env --exclude .mac ./ "$HOST:$REMOTE_DIR/"
+# The Hub's repo beside it, for the sync's tests and the simulator's test Hub (tools/test.sh, tools/hub-sim.sh)
+HUB_REPO=${NIGHTDRIVE_HUB:-../nightdrive-hub}
+if [ -d "$HUB_REPO/hub" ]; then
+  rsync -a --delete --exclude .git/ --exclude __pycache__/ "$HUB_REPO/" "$HOST:Projects/nightdrive-hub/"
+fi
 ssh "$HOST" "cd $REMOTE_DIR && $(printf '%q ' "$@")"

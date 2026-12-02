@@ -1,0 +1,234 @@
+import Foundation
+
+/// How the app's Hub sync stands, for its settings and (later) the views that read the copy
+struct HubStatus: Sendable, Equatable {
+    enum Reach: Sendable, Equatable { case unknown, reachable, unreachable, noHub }
+    var reach: Reach = .unknown
+    var lastSync: Date?
+    var problem: String?            // the last sync's error, when it had one
+    var pending = 0                 // changes made here that wait for the Hub (the outgoing queue)
+    var server: String?
+    var reports: [HubReport] = []   // the last sync's, one a collection
+}
+
+/// The app's Hub sync, independent of any view: one at a time, from the copy in `folder` to the Hub at `url` and back
+/// (HubSync per collection), and the live loop while the app is open (Nightdrive's config/hub/lib/live.py):
+///
+/// - A change made in the app goes into the copy (write, remove) and asks for a sync at once. Without the Hub it waits
+///   there: the copy is the queue, as on the computer, and the first answer from the Hub sends it.
+/// - Changes from elsewhere: one waiting changes request a collection (protocol.md › Changes, wait), held up to
+///   `wait` seconds; an answer with another device's change is a sync.
+/// - A Hub out of reach is tried again after `retry` seconds, longer each time.
+///
+/// In the background the app gets a sync now and then from iOS (BGAppRefreshTask, HubService), with `sync()`.
+actor HubEngine {
+    static let wait = 50                                        // the Hub's most is 55
+    static let retry: [UInt64] = [2, 5, 15, 30, 60]             // seconds
+
+    let folder: HubFolder
+    let rules: [any HubRule]
+    private(set) var url: URL?
+    private(set) var status = HubStatus()
+    private let publish: @Sendable (HubStatus) -> Void
+    private let session = HubClient.makeSession()
+
+    private var running: Task<HubStatus, Never>?
+    private var again = false
+    private var idle: Task<Bool, Never>?        // the live loop's wait or pause, which a change here cuts short
+
+    init(folder: HubFolder, rules: [any HubRule], url: URL?, publish: @escaping @Sendable (HubStatus) -> Void) {
+        self.folder = folder
+        self.rules = rules
+        self.url = url
+        self.publish = publish
+        status.reach = url == nil ? .noHub : .unknown
+    }
+
+    func setURL(_ url: URL?) {
+        guard url != self.url else { return }
+        // Another Hub is another server id: each collection's manifest starts fresh with it (HubManifest.start)
+        self.url = url
+        status = HubStatus(reach: url == nil ? .noHub : .unknown, pending: pendingCount())
+        publish(status)
+        kick()
+    }
+
+    // MARK: The copy
+
+    func file(_ collection: String, _ path: String) -> URL {
+        folder.file(collection, path)
+    }
+
+    /// Writes a file of the copy and sends it as soon as the Hub answers
+    func write(_ collection: String, _ path: String, _ data: Data) throws {
+        guard HubNames.isPath(path), rules.contains(where: { $0.name == collection && $0.accept(path) }) else {
+            throw HubProblem.hub(status: 400, code: "bad_name", message: "Not a name the Hub takes: \(path)")
+        }
+        try HubFolder.write(folder.file(collection, path), data)
+        changedHere()
+    }
+
+    /// Removes a file of the copy: a deletion, sent as one (a file missing on the Hub never deletes, but one this
+    /// device had and removed does)
+    func remove(_ collection: String, _ path: String) {
+        HubFolder.remove(folder.file(collection, path))
+        HubFolder.tidy(folder.files(collection), path)
+        changedHere()
+    }
+
+    private func changedHere() {
+        status.pending = pendingCount()
+        publish(status)
+        kick()
+    }
+
+    func pendingCount() -> Int {
+        rules.reduce(0) { $0 + HubSync.pending($1, in: folder) }
+    }
+
+    // MARK: Syncing
+
+    /// One sync of every collection; a call while one runs makes it run once more and waits for that
+    @discardableResult
+    func sync() async -> HubStatus {
+        if let running {
+            again = true
+            return await running.value
+        }
+        let t = Task { await self.syncLoop() }
+        running = t
+        return await t.value
+    }
+
+    private func syncLoop() async -> HubStatus {
+        repeat {
+            again = false
+            await syncOnce()
+        } while again && !Task.isCancelled
+        running = nil
+        return status
+    }
+
+    private func syncOnce() async {
+        guard let url else {
+            status = HubStatus(reach: .noHub, pending: pendingCount())
+            publish(status)
+            return
+        }
+        var client = HubClient(base: url, session: session)
+        var reports: [HubReport] = []
+        do {
+            let info = try await client.info()
+            client.server = info.server
+            let newest = try await client.collections()
+            for rule in rules {
+                let s = HubSync(hub: client, rule: rule, folder: folder)
+                reports.append(try await s.run(server: info.server ?? "", newest: newest[rule.name]))
+            }
+            status.reach = .reachable
+            status.server = info.server
+            status.lastSync = Date()
+            status.problem = nil
+            status.reports = reports
+        } catch HubProblem.offline(let why) {
+            status.reach = .unreachable
+            status.problem = why
+        } catch is CancellationError {
+            // The app went to the background mid-sync: the next one goes on from the manifest
+        } catch {
+            status.reach = .reachable
+            status.problem = Self.describe(error)
+        }
+        status.pending = pendingCount()
+        publish(status)
+    }
+
+    static func describe(_ error: Error) -> String {
+        switch error {
+        case HubProblem.offline(let s), HubProblem.serverChanged(let s): s
+        case HubProblem.hub(_, let code, let message): "\(message) (\(code))"
+        case HubProblem.conflict: "A conflict the sync couldn't settle"
+        default: error.localizedDescription
+        }
+    }
+
+    // MARK: Live, while the app is open
+
+    /// Syncs, then listens to the Hub until it changes (or a change here, or the next try when it can't be reached),
+    /// and again, until the task is cancelled (the app leaves the foreground)
+    func live() async {
+        var fails = 0, due = true
+        while !Task.isCancelled {
+            if due {
+                kicked = false
+                await sync()
+                if Task.isCancelled { return }
+            }
+            let pause: Task<Bool, Never>
+            if status.reach == .reachable && status.problem == nil {
+                fails = 0
+                pause = Task { [weak self] in await self?.listen() ?? false }
+            } else if status.reach == .noHub {
+                pause = Task { await Self.sleep(3600) }     // until an address comes (setURL kicks)
+            } else {
+                // Out of reach (or an error): try again a little later each time; the try is a sync, which sends
+                // what waited here meanwhile
+                fails = min(fails + 1, Self.retry.count)
+                let seconds = Self.retry[fails - 1]
+                pause = Task { await Self.sleep(seconds) }
+            }
+            idle = pause
+            let news = await withTaskCancellationHandler {
+                await pause.value
+            } onCancel: {
+                pause.cancel()
+            }
+            idle = nil
+            // A quiet Hub's wait that ended with nothing new is only another wait, not a sync
+            due = news || kicked || status.reach != .reachable || status.problem != nil
+        }
+    }
+
+    private var kicked = false
+
+    /// Cuts the live loop's wait short: a sync now (or right after the one running)
+    func kick() {
+        kicked = true
+        idle?.cancel()
+    }
+
+    /// One waiting changes request a collection, all at once; true when one brings a change from elsewhere (or fails:
+    /// then the sync finds out why)
+    private func listen() async -> Bool {
+        guard let url else { return false }
+        let client = HubClient(base: url, server: status.server, session: session)
+        let asks = rules.map { rule in (rule, HubManifest.load(folder, rule.name)) }
+        return await withTaskGroup(of: Bool.self) { group in
+            for (rule, man) in asks {
+                group.addTask {
+                    do {
+                        let page = try await client.changes(rule.name, since: man.cursor, wait: Self.wait)
+                        // Not this device's own writes coming back (the manifest has their version already)
+                        return page.changes.contains { c in
+                            rule.accept(c.path) && !((man.entry(c.path)?.v ?? -1) >= c.version)
+                        }
+                    } catch is CancellationError {
+                        return false
+                    } catch {
+                        return true
+                    }
+                }
+            }
+            for await news in group where news {
+                group.cancelAll()
+                return true
+            }
+            return false
+        }
+    }
+
+    private static func sleep(_ seconds: UInt64) async -> Bool {
+        try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+        return false
+    }
+}

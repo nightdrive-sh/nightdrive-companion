@@ -1,17 +1,11 @@
 import Foundation
 
-/// The computer the app shows: the address of Nightdrive's Companion on it, typed or pasted at first launch (pairing by
-/// QR comes later). It is kept in UserDefaults: an address on the user's own tailnet isn't a secret, and who gets in is
-/// Tailscale's call (Companion lets in only the computer's own Tailscale user, Nightdrive's config/companion/lib/access.py).
+/// A computer's address: Nightdrive's Companion on it, typed or pasted (Places keeps the list and which one is shown).
+/// Who gets in is Tailscale's call (Companion lets in only the computer's own Tailscale user, Nightdrive's
+/// config/companion/lib/access.py).
 enum Machine {
     /// Companion's port under `tailscale serve` (`nightdrive companion url` prints the whole address)
     static let port = 8443
-    private static let key = "machine.url"
-
-    static var saved: URL? {
-        get { UserDefaults.standard.string(forKey: key).flatMap(URL.init(string:)) }
-        set { UserDefaults.standard.set(newValue?.absoluteString, forKey: key) }
-    }
 
     enum Problem: Error, Equatable {
         case empty

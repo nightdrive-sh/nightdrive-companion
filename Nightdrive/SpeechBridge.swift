@@ -13,13 +13,16 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
 
     let machine: URL
     let remote: RemoteMicrophone
+    /// The page's `settings()` (bridge 3): the app's computers and Hub
+    var settings: () -> Void
     private let dictation = Dictation()
     private var current = 0             // the page's id of the listening Dictation has now
     private weak var web: WKWebView?
 
-    init(machine: URL, remote: RemoteMicrophone) {
+    init(machine: URL, remote: RemoteMicrophone, settings: @escaping () -> Void) {
         self.machine = machine
         self.remote = remote
+        self.settings = settings
         super.init()
         // In the background the microphone stops; the words so far are sent rather than lost
         NotificationCenter.default.addObserver(
@@ -62,6 +65,8 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             dictation.abort()
         case "microphone":
             remote.wanted = body["wanted"] as? Bool == true
+        case "settings":
+            settings()
         default:
             break
         }

@@ -1,0 +1,105 @@
+import BackgroundTasks
+import Observation
+import UIKit
+
+/// The app's Hub sync for its views: HubEngine (Nightdrive/Hub) with the app's copy, its status as SwiftUI sees it,
+/// and when it runs:
+///
+/// - In the foreground, the live loop: a sync, then a waiting changes request, so another device's change is here
+///   within a second and one made here goes at once (HubEngine.live).
+/// - Going to the background, one last sync with the time iOS gives for it, so what was just changed isn't left behind.
+/// - In the background, now and then as iOS sees fit (BGAppRefreshTask, ~15 minutes at the earliest): a sync, so the
+///   copy is fresh when the app opens and a change made offline leaves once the network is back.
+@MainActor @Observable
+final class HubService {
+    static let refreshTask = "sh.nightdrive.app.hub-sync"
+    static let refreshEvery: TimeInterval = 15 * 60
+
+    static let shared = HubService()
+
+    private(set) var status = HubStatus()
+    let engine: HubEngine
+    private var live: Task<Void, Never>?
+
+    private init() {
+        let (stream, out) = AsyncStream<HubStatus>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        engine = HubEngine(folder: .appDefault(device: UIDevice.current.model), rules: [TasksRule()], url: nil,
+                           publish: { out.yield($0) })
+        Task { [weak self] in
+            for await s in stream { self?.status = s }
+        }
+    }
+
+    func setHub(_ url: URL?) {
+        Task { await engine.setURL(url) }
+    }
+
+    func syncNow() {
+        Task { await engine.kick() }
+    }
+
+    // MARK: When it runs
+
+    func enteredForeground() {
+        guard live == nil else { return }
+        let engine = engine
+        live = Task { await engine.live() }
+    }
+
+    func enteredBackground() {
+        live?.cancel()
+        live = nil
+        scheduleRefresh()
+        // What was just changed goes now, in the half minute iOS gives an app on its way out
+        let end = Once()
+        let id = UIApplication.shared.beginBackgroundTask(withName: "Hub sync") { end.run() }
+        end.action = { UIApplication.shared.endBackgroundTask(id) }
+        let engine = engine
+        Task {
+            await engine.sync()
+            end.run()
+        }
+    }
+
+    /// Registers the background sync with iOS; before the app has finished launching (NightdriveApp's init)
+    static func registerBackground() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTask, using: nil) { task in
+            nonisolated(unsafe) let task = task
+            Task { @MainActor in HubService.shared.refresh(task) }
+        }
+    }
+
+    private func refresh(_ task: BGTask) {
+        scheduleRefresh()
+        let engine = engine
+        // Completed once: by the sync's end, or by iOS's time running out (the sync goes on from the manifest later)
+        nonisolated(unsafe) let task = task
+        let ok = Once(), failed = Once()
+        ok.action = { task.setTaskCompleted(success: true); failed.action = nil }
+        failed.action = { task.setTaskCompleted(success: false); ok.action = nil }
+        task.expirationHandler = { Task { @MainActor in failed.run() } }
+        Task {
+            let s = await engine.sync()
+            (s.reach == .reachable && s.problem == nil ? ok : failed).run()
+        }
+    }
+
+    private func scheduleRefresh() {
+        let req = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
+        req.earliestBeginDate = Date().addingTimeInterval(Self.refreshEvery)
+        // Fails in the simulator (no background refresh there) and when the user turned Background App Refresh off
+        try? BGTaskScheduler.shared.submit(req)
+    }
+}
+
+/// An action run at most once, from whichever comes first
+@MainActor
+private final class Once {
+    var action: (() -> Void)?
+
+    func run() {
+        let a = action
+        action = nil
+        a?()
+    }
+}

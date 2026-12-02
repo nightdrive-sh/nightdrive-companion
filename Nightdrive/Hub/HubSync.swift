@@ -1,0 +1,278 @@
+import Foundation
+
+/// What one sync of one collection did, for the status
+struct HubReport: Sendable, Equatable {
+    var collection: String
+    var fetched = 0, sent = 0, deletedHere = 0, deletedThere = 0
+    var keptBoth: [String] = []         // paths whose two sides were both kept
+    var merged: [String] = []           // merged into one
+    var revived: [String] = []          // deleted elsewhere but edited here: brought back
+    var adjusted: [String] = []         // changed by the rule after the fetch (afterPull), sent with the rest
+    var skipped: [String: String] = [:] // path: why the Hub refused it
+    var heldDeletes = 0                 // deletions held back by the guard
+    var fresh = false
+    var missing = false                 // the collection's folder is gone: nothing synced
+
+    var changedHere: Int { fetched + deletedHere + keptBoth.count }
+}
+
+/// One sync of one collection: first what changed on the Hub, then what changed here. Nightdrive's
+/// config/hub/lib/sync.py, rule for rule; read its docstring for the why. In short:
+///
+/// - Nothing is deleted because it is missing. A file here the Hub doesn't have is sent; one on the Hub that isn't
+///   here is fetched, unless the manifest says this device had it and deleted it. Only a tombstone deletes here, and
+///   only a file unchanged since the last agreement.
+/// - A deletion never wins over an edit.
+/// - Both sides edited: the rule merges them from the agreed version (HubBases), or keeps both.
+/// - A fresh start (the first sync, another Hub, a Hub put back) only adds and merges.
+/// - Many files gone here at once aren't sent as deletions unless asked.
+///
+/// A crash or a lost connection at any point is safe to sync again: a write the Hub already has answers
+/// "changed: false", and a fetched file not yet in the manifest matches by hash next time.
+actor HubSync {
+    /// Deletions made here past this many, and past half the files, are held back (a guard, not a rule for daily use)
+    static let deleteGuard = 20
+
+    let hub: HubClient
+    let rule: any HubRule
+    let folder: HubFolder
+    let allowDeletes: Bool
+    private var man: HubManifest
+    private let bases: HubBases
+    private(set) var report: HubReport
+    private var pulled: [String] = []
+
+    init(hub: HubClient, rule: any HubRule, folder: HubFolder, allowDeletes: Bool = false) {
+        self.hub = hub
+        self.rule = rule
+        self.folder = folder
+        self.allowDeletes = allowDeletes
+        man = HubManifest.load(folder, rule.name)
+        bases = HubBases(folder, rule.name, wanted: { [rule] in rule.keepsBase($0) })
+        report = HubReport(collection: rule.name)
+    }
+
+    private var name: String { rule.name }
+
+    // MARK: Files here
+
+    private func url(_ path: String) -> URL { folder.file(name, path) }
+    private func localHash(_ path: String) -> String? { HubFolder.hash(of: url(path)) }
+    private func read(_ path: String) -> Data? { HubFolder.read(url(path)) }
+
+    /// Writes the Hub's content over the file here, only while it is still as `expect` (its hash, nil for none): an
+    /// edit made since the decision is kept as the other side instead
+    private func write(_ path: String, _ data: Data, expect: String?) throws {
+        var data = data
+        if let now = localHash(path), now != expect, now != HubFolder.hash(data), let mine = read(path) {
+            data = try settle(path, mine: mine, theirs: data).content
+        }
+        try HubFolder.write(url(path), data)
+        report.fetched += 1
+    }
+
+    /// Both sides changed path since they last agreed: (content to put in place, copy's path or nil). Merged when the
+    /// rule can, from the agreed version; else the rule keeps this side and the Hub's goes in place.
+    private func settle(_ path: String, mine: Data, theirs: Data) throws -> (content: Data, copy: String?) {
+        let m = man.entry(path)
+        if let base = bases.get(path, hash: m != nil ? m?.h : man.ancestor(path)),
+           let merged = rule.merge(path, base: base, mine: mine, theirs: theirs) {
+            if !report.merged.contains(path) { report.merged.append(path) }
+            return (merged, nil)
+        }
+        report.keptBoth.append(path)
+        return (theirs, try rule.keepBoth(path, mine, in: folder))
+    }
+
+    /// The manifest's agreement on path, its content kept as a later merge's base (hash nil: deleted)
+    private func agreed(_ path: String, _ version: Int, _ hash: String?, _ data: Data? = nil) {
+        man.set(path, version: version, hash: hash)
+        if hash == nil {
+            bases.drop(path)
+        } else if let data {
+            bases.put(path, data)
+        }
+    }
+
+    // MARK: From the Hub
+
+    private func pull() async throws {
+        while true {
+            let page = try await hub.changes(name, since: man.cursor)
+            for c in page.changes { try await pullOne(c) }
+            man.cursor = page.cursor
+            try man.save(folder, name)      // page by page: a long first sync that breaks off goes on from here
+            if page.more != true { return }
+        }
+    }
+
+    private func pullOne(_ c: HubChange) async throws {
+        let path = c.path, m = man.entry(path)
+        guard rule.accept(path) else { return }
+        if let m, m.v >= c.version { return }       // this device's own write coming back
+        let here = localHash(path)
+        if c.deleted {
+            if here != nil {
+                if let m, m.h == here {
+                    try rule.putAway(path, in: folder)
+                    report.deletedHere += 1
+                } else {
+                    // Edited here (or never agreed on): the edit wins. Recorded as the tombstone with no content, so
+                    // the push sees a difference and writes it back with the tombstone's version as base.
+                    report.revived.append(path)
+                }
+            }
+            agreed(path, c.version, nil)
+            return
+        }
+        if here == c.hash {
+            man.set(path, version: c.version, hash: here)       // its base is kept by bases.fill, in the push
+            return
+        }
+        var way: HubFresh.Way?
+        if let here, m == nil {
+            // No agreement with this Hub (a fresh start): which side is newer, if the entry from before can tell
+            way = HubFresh.choose(before: man.before?[path], here: here, hub: c.hash)
+            if way == .ours {
+                // The Hub's copy is old: agreed at its version, so the push sends this device's with it as base
+                man.set(path, version: c.version, hash: c.hash)
+                return
+            }
+        }
+        let st = try await hub.get(name, path)
+        if st.deleted || st.version == 0 { return }     // deleted since the list was made: a later page has it
+        var data = st.body
+        if here != nil, !(m != nil && m?.h == here), way != .hubs, let mine = read(path) {
+            // Both sides changed (or a fresh start found two different files): merged, or the Hub's in place and ours
+            // kept. A merge differs from the Hub's, so the push sends it in this same sync.
+            data = try settle(path, mine: mine, theirs: st.body).content
+        }
+        try write(path, data, expect: here)
+        agreed(path, st.version, st.hash, st.body)
+        pulled.append(path)
+    }
+
+    // MARK: To the Hub
+
+    private func push() async throws {
+        let local = HubFolder.scan(folder.files(name), accept: rule.accept)
+        bases.fill(man, local) { read($0) }
+        let (changed, gone) = man.pending(local)
+        for path in changed {
+            guard let h = local[path] else { continue }
+            for copy in try await pushOne(path, h) {
+                // The other side of a conflict, kept as a file of its own in the collection: send it too
+                if let ch = localHash(copy) { _ = try await pushOne(copy, ch) }
+            }
+        }
+        let many = gone.count > Self.deleteGuard && gone.count * 2 > man.live.count
+        if many && !allowDeletes {
+            report.heldDeletes = gone.count
+            return
+        }
+        for path in gone { try await deleteOne(path) }
+    }
+
+    /// Sends one file; returns the paths of any copies a conflict made in the collection
+    private func pushOne(_ path: String, _ hash: String) async throws -> [String] {
+        let m = man.entry(path)
+        var base = m?.v ?? 0, h = hash
+        guard var data = read(path), HubFolder.hash(data) == h else { return [] }   // changed since the scan
+        guard HubNames.isPath(path) else {
+            report.skipped[path] = "bad_name"
+            return []
+        }
+        var copies: [String] = []
+        for _ in 0..<3 {
+            do {
+                let r = try await hub.put(name, path, data, base: base, hash: h)
+                agreed(path, r.version, h, data)
+                if r.changed ?? true { report.sent += 1 }
+                return copies
+            } catch HubProblem.conflict(let st) {
+                if st.deleted || st.version == 0 {
+                    // Deleted on the Hub (or a new Hub): the edit wins over the deletion
+                    if m?.h != nil && st.deleted { report.revived.append(path) }
+                    base = st.version
+                    continue
+                }
+                let (merged, copy) = try settle(path, mine: data, theirs: st.body)
+                try write(path, merged, expect: h)
+                agreed(path, st.version, st.hash, st.body)
+                if let copy { copies.append(copy) }
+                if copy != nil || merged == st.body { return copies }
+                // Merged: sent on the Hub's version, as the file is now (write may have merged an edit meanwhile)
+                guard let now = read(path) else { return copies }
+                data = now
+                h = HubFolder.hash(now)
+                base = st.version
+                if h == st.hash { return copies }
+            } catch HubProblem.hub(status: let status, code: let code, message: _) where status == 400 || status == 413 {
+                // A name the Hub refuses, a path that clashes, a file too large: kept here, said in the status
+                report.skipped[path] = code
+                return copies
+            }
+        }
+        return copies
+    }
+
+    private func deleteOne(_ path: String) async throws {
+        guard let m = man.entry(path) else { return }
+        do {
+            guard let r = try await hub.delete(name, path, base: m.v) else {
+                man.drop(path)
+                bases.drop(path)
+                return
+            }
+            agreed(path, r.version, nil)
+            if r.changed ?? true { report.deletedThere += 1 }
+        } catch HubProblem.conflict(let st) {
+            if st.deleted {
+                agreed(path, st.version, nil)
+            } else if st.version == 0 {
+                man.drop(path)
+                bases.drop(path)
+            } else {
+                // Edited on another device since: the edit wins, it comes back here
+                try write(path, st.body, expect: nil)
+                agreed(path, st.version, st.hash, st.body)
+                report.revived.append(path)
+            }
+        }
+    }
+
+    // MARK: One sync
+
+    /// `newest` is the Hub's newest version in the collection: one older than a version this device has seen means
+    /// the Hub went back (put back from a copy), and it starts fresh
+    func run(server: String, newest: Int?) async throws -> HubReport {
+        report.fresh = man.start(server: server, newest: newest)
+        let live = man.live.isEmpty ? (man.before ?? [:]).compactMapValues(\.h) : man.live
+        if !live.isEmpty && !FileManager.default.fileExists(atPath: folder.files(name).path) {
+            // The copy's folder is gone while this device has synced files in it: its deletions aren't sent and
+            // nothing is fetched, which would turn the rest into deletions next time
+            report.missing = true
+            report.heldDeletes = live.count
+            return report
+        }
+        do {
+            try await pull()
+            if !pulled.isEmpty { report.adjusted = rule.afterPull(pulled, in: folder) }
+            try await push()
+            man.finish()
+        } catch {
+            try? man.save(folder, name)
+            throw error
+        }
+        try man.save(folder, name)
+        return report
+    }
+
+    /// (changed or new here, deleted here) counts without the Hub: the queue of what waits to be sent
+    static func pending(_ rule: any HubRule, in folder: HubFolder) -> Int {
+        let man = HubManifest.load(folder, rule.name)
+        let local = HubFolder.scan(folder.files(rule.name), accept: rule.accept)
+        let p = man.pending(local)
+        return p.changed.count + p.gone.count
+    }
+}
