@@ -17,7 +17,7 @@ DEVICE=${1:-"iPhone 18 Pro"}
 BUNDLE=sh.nightdrive.app
 DEMO_PORT=18762
 DATA=$(mktemp -d -t tasks-sim)
-HUB_PID= DEMO_PID=
+HUB_PID='' DEMO_PID=''
 for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib"; do [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }; done
 cp -R "$WEB_REPO" "$DATA/companion"
 
