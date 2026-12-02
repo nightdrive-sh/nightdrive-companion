@@ -33,7 +33,8 @@ hub_start() {     # PORT (0: a free one); sets PORT
 }
 hub_stop() { if [ -n "$HUB_PID" ]; then kill "$HUB_PID" 2>/dev/null || true; wait "$HUB_PID" 2>/dev/null || true; fi; HUB_PID=; : >"$DATA/hub.log"; }
 demo_start() {
-  (cd "$DATA/companion/lib" && exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
+  # The desktop's Tasks code and icons the page shares (Nightdrive #4198) from the computer's copy beside it
+  (cd "$DATA/companion/lib" && COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
   DEMO_PID=$!
   for _ in $(seq 50); do
     curl -sf -H "Host: 127.0.0.1:$DEMO_PORT" "http://127.0.0.1:$DEMO_PORT/api/app/manifest" >/dev/null && return 0
@@ -103,6 +104,16 @@ mkdir -p "$DATA/computer/tasks/home"
 printf 'Home\n' >"$DATA/computer/tasks/home/displayname"
 seed "$DATA/computer/tasks/home/bill.ics" bill 40 "Pay the electricity bill"
 seed "$DATA/computer/tasks/home/books.ics" books 41 "Return the library books"
+# Needs you from the tasks' own files (Nightdrive #4198): one a session said waits for you, one Claude said is done,
+# in a project with its own icon and colour
+seed "$DATA/computer/tasks/home/garage.ics" garage 38 "Book the car's service" \
+  "X-NIGHTDRIVE-WAITING:Which garage: the one in town or by the highway?" "X-NIGHTDRIVE-WAITING-AT:20261201T080000Z"
+mkdir -p "$DATA/computer/tasks/nightdrive"
+printf 'Nightdrive\n' >"$DATA/computer/tasks/nightdrive/displayname"
+printf 'rocket\n' >"$DATA/computer/tasks/nightdrive/icon"
+printf '#c071eb\n' >"$DATA/computer/tasks/nightdrive/color"
+seed "$DATA/computer/tasks/nightdrive/docs.ics" docs 39 "Docs: the Tasks view" "CATEGORIES:feature" \
+  "X-NIGHTDRIVE-SESSION:sim-session" "X-NIGHTDRIVE-READY:20261202T100000Z"
 computer join "http://127.0.0.1:$PORT" --no-timer >/dev/null
 check "the computer's tasks are on the Hub" curl -sf "http://127.0.0.1:$PORT/v1/c/tasks/files/home/bill.ics"
 
@@ -111,6 +122,9 @@ demo_start
 launch
 check "the Tasks view shows the Hub's tasks, numbered" rows_say '"t":"Pay the electricity bill","n":"#40"'
 shot online
+launch "view:needs"
+check "Needs you has the waiting and the ready task" rows_say '"t":"Book the car.s service","n":"#38".*"t":"Docs: the Tasks view","n":"#39"'
+shot needs
 
 echo "==> the computer's Companion off and no Hub: a task added, another ticked"
 demo_stop
@@ -121,6 +135,10 @@ check "the ticked one shows done" rows_say '"t":"Pay the electricity bill","n":"
 check "both wait in the app (unreachable, 2 pending)" probe_says 'reach=unreachable pending=2'
 sleep 2
 shot offline
+launch "view:needs"
+check "with the computer off, Needs you from the copy's files" rows_say '"t":"Docs: the Tasks view","n":"#39"'
+shot needs-offline
+launch       # Home's list again, where the new task's number is to come
 
 echo "==> the Hub back: both reach it, the computer has them and numbers the new one"
 hub_start "$PORT"
@@ -134,5 +152,5 @@ check "the number reaches the open app" rows_say '"t":"Buy coffee","n":"#42"'
 shot numbered
 
 echo "      $(last_rows)"
-echo "==> screenshots: build/tasks-online.png build/tasks-offline.png build/tasks-numbered.png"
+echo "==> screenshots: build/tasks-online.png build/tasks-needs.png build/tasks-offline.png build/tasks-needs-offline.png build/tasks-numbered.png"
 exit $fail

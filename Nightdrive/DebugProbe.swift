@@ -73,7 +73,8 @@ enum DebugProbe {
           (async () => {
             // tasks.js has made its view (and listens to the tabs) once .tk-head is there
             for (let i = 0; i < 60 && !document.querySelector(".tk-head"); i++) await wait(250);
-            document.querySelector('[data-tab="tasks"]').click();
+            // the home's Tasks card (Nightdrive #4189: the tabs became cards)
+            document.querySelector('.app-card[data-app="tasks"]')?.click();
             // The view's projects come with its first answer: Today and Upcoming are there before it
             for (let i = 0; i < 120 && document.querySelectorAll(".tk-view").length < 3; i++) await wait(250);
             for (const step of \(todo)) {

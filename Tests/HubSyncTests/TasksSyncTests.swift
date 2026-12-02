@@ -55,6 +55,39 @@ final class TasksSyncTests: XCTestCase {
 
     // MARK: The page's JSON
 
+    func testNeedsYouAndTheListsLook() throws {
+        let folder = tempFolder("iPhone")
+        try folder.put("home/displayname", "Home\n")
+        try folder.put("home/icon", "rocket\n")
+        try folder.put("home/color", "#C071EBFF\n")
+        try folder.put("home/pinned", "2\n")
+        try folder.put("home/r.ics", Self.vtodo(["SUMMARY:Ready", "X-NIGHTDRIVE-SESSION:s-1", "X-NIGHTDRIVE-READY:20261202T100000Z",
+                                                 "X-NIGHTDRIVE-WAITING:Which?", "X-NIGHTDRIVE-WAITING-AT:20261202T090000Z",
+                                                 "X-NIGHTDRIVE-WAITING-BY:4100", "X-NIGHTDRIVE-PLAN-ACCEPTED:20261201T090000Z"], uid: "r"))
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        stamp.timeZone = TimeZone(identifier: "UTC")
+        stamp.locale = Locale(identifier: "en_US_POSIX")
+        try folder.put("home/d.ics", Self.vtodo(["SUMMARY:Done", "STATUS:COMPLETED", "COMPLETED:\(stamp.string(from: Date()))",
+                                                 "X-NIGHTDRIVE-READY:20261202T100000Z"], uid: "d"))
+        let got = TasksCopy(root: folder.files("tasks")).read()
+        let home = try XCTUnwrap((got["lists"] as? [[String: Any]])?.first)
+        XCTAssertEqual(home["icon"] as? String, "rocket")
+        XCTAssertEqual(home["color"] as? String, "#c071eb")
+        XCTAssertEqual(home["pinned"] as? Int, 2)
+        let tasks = got["tasks"] as! [[String: Any]]
+        let r = try XCTUnwrap(tasks.first { $0["uid"] as? String == "r" })
+        XCTAssertEqual(r["session"] as? String, "s-1")
+        XCTAssertEqual(r["ready_at"] as? String, "20261202T100000Z")
+        XCTAssertEqual(r["waiting"] as? String, "Which?")
+        XCTAssertEqual(r["waiting_at"] as? String, "20261202T090000Z")
+        XCTAssertEqual(r["waiting_by"] as? Int, 4100)
+        XCTAssertEqual(r["plan_at"] as? String, "")
+        XCTAssertEqual(r["accepted"] as? Bool, true)
+        let d = try XCTUnwrap(tasks.first { $0["uid"] as? String == "d" })
+        XCTAssertEqual(d["ready_at"] as? String, "")                   // a done task waits for nothing
+    }
+
     func testReadAndEditTheCopy() async throws {
         let folder = tempFolder("iPhone")
         try folder.put("home/displayname", "Home\n")
@@ -64,7 +97,12 @@ final class TasksSyncTests: XCTestCase {
                                                 uid: "b"))
         let copy = TasksCopy(root: folder.files("tasks"))
         let got = copy.read()
-        XCTAssertEqual(got["lists"] as? [[String: String]], [["id": "home", "name": "Home"]])
+        let home = try XCTUnwrap((got["lists"] as? [[String: Any]])?.first)
+        XCTAssertEqual(home["id"] as? String, "home")
+        XCTAssertEqual(home["name"] as? String, "Home")
+        XCTAssertEqual(home["icon"] as? String, "")
+        XCTAssertEqual(home["pinned"] as? Int, 0)
+        XCTAssertEqual(home["archived"] as? Bool, false)
         let tasks = got["tasks"] as! [[String: Any]]
         let a = try XCTUnwrap(tasks.first { $0["uid"] as? String == "a" })
         XCTAssertEqual(a["number"] as? Int, 12)
@@ -72,6 +110,12 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(a["priority"] as? String, "high")
         XCTAssertEqual(a["due"] as? String, "2026-12-03")
         XCTAssertEqual(a["inner"] as? [String: Int], ["open": 1, "done": 0])
+        // Needs you's fields from the file (Nightdrive #4198): it waits, since its last change when no time was kept
+        XCTAssertEqual(a["waiting"] as? String, "a test")
+        XCTAssertEqual(a["waiting_at"] as? String, "20261123T100000Z")
+        XCTAssertEqual(a["session"] as? String, "")
+        XCTAssertEqual(a["ready_at"] as? String, "")
+        XCTAssertEqual(a["accepted"] as? Bool, false)
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: got))    // nulls as JSON's
         let version = got["version"] as! String
         XCTAssertEqual(copy.read(since: version)["same"] as? Bool, true)

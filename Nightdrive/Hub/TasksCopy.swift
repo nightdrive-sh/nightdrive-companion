@@ -95,7 +95,38 @@ final class TasksCopy: @unchecked Sendable {
                 "completed": orNull(task.time("COMPLETED")?.text), "kind": kind(task),
                 "number": orNull(ICS.isDigits(num) ? Int(num) : nil), "parent": orNull(parent(task)),
                 "priority": (1...4).contains(n) ? "high" : n >= 6 ? "low" : "", "order": order(task),
-                "created": orNull(task.time("CREATED")?.text)]
+                "created": orNull(task.time("CREATED")?.text)].merging(needs(task)) { a, _ in a }
+    }
+
+    /// What Needs you reads in the task's own file (Nightdrive #4198, taskview.needs): its session's id, why it waits
+    /// and since when (the last change for one set before that was kept, as track.waiting_at), which task's session
+    /// asks it, when Claude said it is ready or its plan is, the plan accepted. A done task waits for nothing
+    static func needs(_ task: VTodo) -> [String: Any] {
+        let done = isDone(task)
+        let field = { (name: String) in task.get(name).trimmingCharacters(in: .whitespaces) }
+        let waiting = done ? "" : field("X-NIGHTDRIVE-WAITING")
+        let since = waiting.isEmpty ? "" : [field("X-NIGHTDRIVE-WAITING-AT"), field("LAST-MODIFIED"), field("DTSTAMP")]
+            .first { !$0.isEmpty } ?? ""
+        let by = field("X-NIGHTDRIVE-WAITING-BY")
+        return ["session": field("X-NIGHTDRIVE-SESSION"), "waiting": waiting, "waiting_at": since,
+                "waiting_by": ICS.isDigits(by) ? Int(by) ?? 0 : 0,
+                "ready_at": done ? "" : field("X-NIGHTDRIVE-READY"), "plan_at": done ? "" : field("X-NIGHTDRIVE-PLAN"),
+                "accepted": !field("X-NIGHTDRIVE-PLAN-ACCEPTED").isEmpty]
+    }
+
+    /// A list's icon, colour, place among the pinned and whether it is archived (taskview.look): files in its folder
+    /// beside displayname, which the Hub syncs with it
+    static func look(_ dir: URL) -> [String: Any] {
+        let read = { (name: String) in
+            String(((try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        }
+        let icon = read("icon"), color = String(read("color").prefix(7)), pinned = read("pinned")
+        let iconOK = !icon.isEmpty && icon.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }
+        let colorOK = color.count == 7 && color.hasPrefix("#") && color.dropFirst().allSatisfy(\.isHexDigit)
+        return ["icon": iconOK ? icon : "", "color": colorOK ? color.lowercased() : "",
+                "pinned": ICS.isDigits(pinned) ? Int(pinned) ?? 0 : 0,
+                "archived": FileManager.default.fileExists(atPath: dir.appendingPathComponent("archived").path)]
     }
 
     /// `GET /api/tasks`: { version, today, lists, tasks, source }, or { version, same } while `since` is the version
@@ -103,7 +134,7 @@ final class TasksCopy: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         let fm = FileManager.default
-        var lists: [[String: String]] = [], files: [(list: String, path: String, url: URL, stamp: [Double])] = []
+        var lists: [[String: Any]] = [], files: [(list: String, path: String, url: URL, stamp: [Double])] = []
         let dirs = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted()
         for d in dirs {
             let dir = root.appendingPathComponent(d)
@@ -111,7 +142,7 @@ final class TasksCopy: @unchecked Sendable {
             guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { continue }
             let named = (try? String(contentsOf: dir.appendingPathComponent("displayname"), encoding: .utf8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            lists.append(["id": d, "name": named.isEmpty ? d : named])
+            lists.append(["id": d, "name": named.isEmpty ? d : named].merging(Self.look(dir)) { a, _ in a })
             for f in ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted()
             where f.hasSuffix(".ics") && !f.hasPrefix(".") {
                 let url = dir.appendingPathComponent(f)
@@ -120,9 +151,12 @@ final class TasksCopy: @unchecked Sendable {
                 files.append((d, "\(d)/\(f)", url, stamp))
             }
         }
-        lists.sort { $0["name"]!.lowercased() < $1["name"]!.lowercased() }
+        let name = { (l: [String: Any]) in (l["name"] as? String ?? "").lowercased() }
+        lists.sort { name($0) < name($1) }
+        // A list's look is part of the version: a new icon or colour is a change to read
         let sig = files.map { "\($0.path)\t\($0.stamp[0])\t\($0.stamp[1])" }.joined(separator: "\n") + "\n" +
-            lists.map { "\($0["id"]!)\t\($0["name"]!)" }.joined(separator: "\n")
+            lists.map { l in ["id", "name", "icon", "color", "pinned", "archived"].map { "\(l[$0] ?? "")" }.joined(separator: "\t") }
+                .joined(separator: "\n")
         let version = String(SHA256.hash(data: Data(sig.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
         if let since, since == version { return ["version": version, "same": true] }
 
