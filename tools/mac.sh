@@ -32,7 +32,7 @@ if [ -f "$DOT_REPO/config/hub/lib/cli.py" ]; then
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/hub/" "$HOST:Projects/nightdrive-computer/config/hub/"
   # Inbox's store and merge, which the Hub's inbox rule imports (config/hub/lib/inbox_rule.py)
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/inbox/" "$HOST:Projects/nightdrive-computer/config/inbox/"
-  for p in tasks notes files; do     # the Hub's rules import all three plugins' libraries
+  for p in tasks notes files recorder; do     # the Hub's rules import these plugins' libraries (recorder: Nightdrive #4263)
     rsync -a --delete --exclude __pycache__/ "$DOT_REPO/plugins/$p/" "$HOST:Projects/nightdrive-computer/plugins/$p/"
   done
   # What the page's Tasks view shares with the desktop (Companion's lib/sharedjs.py, Nightdrive #4198): Tasks' app/ is

@@ -21,6 +21,7 @@ final class TestHub {
     var data: URL { dir.appendingPathComponent("data") }
     private(set) var port = 0
     private var process: Process?
+    private var exited: DispatchSemaphore?
 
     init() throws {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("hub-test-\(UUID().uuidString)")
@@ -39,8 +40,14 @@ final class TestHub {
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
+        // Signalled from Process's own queue: stop() waits on this, not waitUntilExit(), which spins the calling
+        // thread's run loop and, called from an async test's cooperative thread, never woke after the Hub exited
+        // (a suite hung 17 h in testQueueWhileOffline, #4214's 900 s limit, Nightdrive #4234)
+        let done = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in done.signal() }
         try p.run()
         process = p
+        exited = done
         // "hub: serving DATA on http://127.0.0.1:PORT, server ID"
         var line = Data()
         let deadline = Date().addingTimeInterval(10)
@@ -59,9 +66,14 @@ final class TestHub {
     }
 
     func stop() {
-        process?.terminate()
-        process?.waitUntilExit()
+        guard let p = process else { return }
+        p.terminate()
+        if exited?.wait(timeout: .now() + 5) == .timedOut, p.isRunning {
+            kill(p.processIdentifier, SIGKILL)
+            _ = exited?.wait(timeout: .now() + 5)
+        }
         process = nil
+        exited = nil
     }
 
     deinit {

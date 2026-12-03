@@ -14,7 +14,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   its files from the copy, `/api/…` on to the computer, #4071), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `DebugProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background).
+  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
   Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
@@ -42,6 +42,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `tools/mac.sh tools/web-sim.sh`: #4071's done-when in the simulator, against Companion's demo on the Mac
   (python3.12; mac.sh copies `$NIGHTDRIVE_COMPANION_WEB`, by default `../../dotfiles/config/companion`, to
   `../nightdrive-companion-web`). The speech-recognition dialog stays over its screenshots (simctl can't grant it).
+- `tools/mac.sh tools/tasks-sim.sh`, `notes-sim.sh`, `inbox-sim.sh`: Tasks, Notes and Inbox through a test Hub with the
+  computer's Companion off, against the page in `../nightdrive-companion-web` (dev's, by default).
 - `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
   (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
   git-ignored). Each upload spends a build number (100 + commit count): commit first.
