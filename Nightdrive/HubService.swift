@@ -13,7 +13,7 @@ import UIKit
 ///   copy is fresh when the app opens and a change made offline leaves once the network is back.
 @MainActor @Observable
 final class HubService {
-    static let refreshTask = "sh.nightdrive.app.hub-sync"
+    nonisolated static let refreshTask = "sh.nightdrive.app.hub-sync"
     static let refreshEvery: TimeInterval = 15 * 60
 
     static let shared = HubService()
@@ -77,6 +77,9 @@ final class HubService {
         live?.cancel()
         live = nil
         scheduleRefresh()
+        #if DEBUG
+        DebugRefreshProbe.backgrounded()
+        #endif
         // What was just changed goes now, in the half minute iOS gives an app on its way out
         let end = Once()
         let id = UIApplication.shared.beginBackgroundTask(withName: "Hub sync") { end.run() }
@@ -90,7 +93,17 @@ final class HubService {
 
     /// Registers the background sync with iOS; before the app has finished launching (NightdriveApp's init)
     static func registerBackground() {
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTask, using: nil) { task in
+        #if DEBUG
+        DebugRefreshProbe.install()
+        #endif
+        // @Sendable: iOS calls the handler on a queue of its own (using: nil), off the main thread. Without it a
+        // closure written here, in this @MainActor type, is the main actor's, and Swift 6 checks that where it runs:
+        // a trap the first time iOS woke the app for a refresh, which the user saw as a crash on coming back to it
+        // (build 126, Nightdrive #4382). Not the main actor's, it hops there itself.
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTask, using: nil) { @Sendable task in
+            #if DEBUG
+            DebugRefreshProbe.launched(onMain: Thread.isMainThread)
+            #endif
             nonisolated(unsafe) let task = task
             Task { @MainActor in HubService.shared.refresh(task) }
         }
@@ -104,7 +117,15 @@ final class HubService {
         let ok = Once(), failed = Once()
         ok.action = { task.setTaskCompleted(success: true); failed.action = nil }
         failed.action = { task.setTaskCompleted(success: false); ok.action = nil }
-        task.expirationHandler = { Task { @MainActor in failed.run() } }
+        #if DEBUG
+        // The probe's task is a stand-in BGTaskScheduler doesn't know (its setTaskCompleted throws): only logged
+        if DebugRefreshProbe.on {
+            ok.action = { DebugRefreshProbe.completed(true); failed.action = nil }
+            failed.action = { DebugRefreshProbe.completed(false); ok.action = nil }
+        }
+        #endif
+        // Called on iOS's queue too, so not the main actor's either (@Sendable, as the launch handler above)
+        task.expirationHandler = { @Sendable in Task { @MainActor in failed.run() } }
         Task {
             let s = await engine.sync()
             (s.reach == .reachable && s.problem == nil ? ok : failed).run()

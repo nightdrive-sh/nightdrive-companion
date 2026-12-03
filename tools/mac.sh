@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 HOST=${NIGHTDRIVE_MAC:-$(cat .mac 2>/dev/null || true)}
 : "${HOST:?put the ssh address of the Mac (user@host) in .mac or NIGHTDRIVE_MAC}"
-REMOTE_DIR=Projects/nightdrive-companion
+# NIGHTDRIVE_MAC_DIR: a copy of its own on the Mac, for a worktree whose runs mustn't meet another's there
+REMOTE_DIR=${NIGHTDRIVE_MAC_DIR:-Projects/nightdrive-companion}
 [ $# -gt 0 ] || { echo "usage: tools/mac.sh COMMAND [ARG...]" >&2; exit 2; }
 
 # .git goes too: the build number is the commit count. The Mac's build/ and .env stay (excluded, so --delete leaves them).
