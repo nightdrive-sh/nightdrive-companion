@@ -1,0 +1,4 @@
+/* The notification shown when this device can't open what the computer sent: the relay's fallback (APNs loc-keys,
+   Nightdrive #2894's contract). The notification extension puts the computer's own title and body in their place. */
+"PUSH_FALLBACK_TITLE" = "Nightdrive";
+"PUSH_FALLBACK_BODY" = "A notification from your computer";

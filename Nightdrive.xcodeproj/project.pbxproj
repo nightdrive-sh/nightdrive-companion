@@ -6,12 +6,50 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		ND000281 /* NightdriveNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ND0002A1; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		ND000122 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = ND000131;
+			proxyType = 1;
+			remoteGlobalIDString = ND0000E1;
+			remoteInfo = Nightdrive;
+		};
+		ND000222 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = ND000131;
+			proxyType = 1;
+			remoteGlobalIDString = ND0002E1;
+			remoteInfo = NightdriveNotifications;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		ND000291 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (ND000281);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
 		ND0000A1 /* Nightdrive.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nightdrive.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		ND0000A2 /* NightdriveUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NightdriveUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		ND0002A1 /* NightdriveNotifications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NightdriveNotifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		ND0000B1 /* Nightdrive */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (ND0000B3); explicitFileTypes = {}; explicitFolders = (); path = Nightdrive; sourceTree = "<group>"; };
+		ND0000B2 /* NightdriveUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (); explicitFileTypes = {}; explicitFolders = (); path = NightdriveUITests; sourceTree = "<group>"; };
+		ND0002B1 /* NightdriveNotifications */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (ND0002B3); explicitFileTypes = {}; explicitFolders = (); path = NightdriveNotifications; sourceTree = "<group>"; };
+		ND0003B1 /* Push: the app's and the extension's */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (); explicitFileTypes = {}; explicitFolders = (); path = Push; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -19,32 +57,67 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				Nightdrive.entitlements,
 			);
 			target = ND0000E1;
+		};
+		ND0002B3 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				NightdriveNotifications.entitlements,
+			);
+			target = ND0002E1;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		ND0000C1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND0000C2 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND0002C1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		ND0000D0 = {isa = PBXGroup; children = (ND0000B1, ND0000D1); sourceTree = "<group>"; };
-		ND0000D1 /* Products */ = {isa = PBXGroup; children = (ND0000A1); name = Products; sourceTree = "<group>"; };
+		ND0000D0 = {isa = PBXGroup; children = (ND0000B1, ND0003B1, ND0002B1, ND0000B2, ND0000D1); sourceTree = "<group>"; };
+		ND0000D1 /* Products */ = {isa = PBXGroup; children = (ND0000A1, ND0002A1, ND0000A2); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		ND0000E1 /* Nightdrive */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = ND0000F1;
-			buildPhases = (ND000101, ND0000C1, ND000111);
+			buildPhases = (ND000101, ND0000C1, ND000111, ND000291);
 			buildRules = ();
-			dependencies = ();
-			fileSystemSynchronizedGroups = (ND0000B1);
+			dependencies = (ND000221);
+			fileSystemSynchronizedGroups = (ND0000B1, ND0003B1);
 			name = Nightdrive;
 			productName = Nightdrive;
 			productReference = ND0000A1;
 			productType = "com.apple.product-type.application";
+		};
+		ND0000E2 /* NightdriveUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ND0000F2;
+			buildPhases = (ND000102, ND0000C2, ND000112);
+			buildRules = ();
+			dependencies = (ND000121);
+			fileSystemSynchronizedGroups = (ND0000B2);
+			name = NightdriveUITests;
+			productName = NightdriveUITests;
+			productReference = ND0000A2;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		ND0002E1 /* NightdriveNotifications */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = ND0002F1;
+			buildPhases = (ND000201, ND0002C1, ND000211);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (ND0002B1, ND0003B1);
+			name = NightdriveNotifications;
+			productName = NightdriveNotifications;
+			productReference = ND0002A1;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -57,6 +130,8 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					ND0000E1 = {CreatedOnToolsVersion = 27.2; };
+					ND0002E1 = {CreatedOnToolsVersion = 27.2; };
+					ND0000E2 = {CreatedOnToolsVersion = 27.2; TestTargetID = ND0000E1; };
 				};
 			};
 			buildConfigurationList = ND0000F0;
@@ -69,17 +144,26 @@
 			productRefGroup = ND0000D1;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (ND0000E1);
+			targets = (ND0000E1, ND0002E1, ND0000E2);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		ND000111 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND000112 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND000211 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		ND000101 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND000102 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND000201 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		ND000121 = {isa = PBXTargetDependency; target = ND0000E1; targetProxy = ND000122; };
+		ND000221 = {isa = PBXTargetDependency; target = ND0002E1; targetProxy = ND000222; };
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		ND000141 /* Debug (project) */ = {
@@ -129,6 +213,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				CODE_SIGN_ENTITLEMENTS = Nightdrive/Nightdrive.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 279G2UNHPN;
@@ -147,6 +232,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS = NO;
+				CODE_SIGN_ENTITLEMENTS = Nightdrive/Nightdrive.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 279G2UNHPN;
@@ -160,11 +246,79 @@
 			};
 			name = Release;
 		};
+		ND000251 /* Debug (notifications) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NightdriveNotifications/NightdriveNotifications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 279G2UNHPN;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NightdriveNotifications/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = sh.nightdrive.app.notifications;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		ND000252 /* Release (notifications) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = NightdriveNotifications/NightdriveNotifications.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 279G2UNHPN;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = NightdriveNotifications/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = sh.nightdrive.app.notifications;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		ND000161 /* Debug (UI tests) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 279G2UNHPN;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = sh.nightdrive.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Nightdrive;
+			};
+			name = Debug;
+		};
+		ND000162 /* Release (UI tests) */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 279G2UNHPN;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = sh.nightdrive.app.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Nightdrive;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
 		ND0000F0 = {isa = XCConfigurationList; buildConfigurations = (ND000141, ND000142); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		ND0000F1 = {isa = XCConfigurationList; buildConfigurations = (ND000151, ND000152); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		ND0000F2 = {isa = XCConfigurationList; buildConfigurations = (ND000161, ND000162); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		ND0002F1 = {isa = XCConfigurationList; buildConfigurations = (ND000251, ND000252); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = ND000131;

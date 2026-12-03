@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build.sh [--archive-only] — archives the app and uploads it to App Store Connect for TestFlight. Runs on the Mac
-# (from Linux: tools/mac.sh ./build.sh). Ferry's ios/build.sh is the model, without its extensions and entitlements.
+# (from Linux: tools/mac.sh ./build.sh). Ferry's ios/build.sh is the model: the app and its notification extension.
 #
 # Needs: Xcode with team 279G2UNHPN's Apple account added, and an App Store Connect API key in
 # ~/.appstoreconnect/private_keys/ with ASC_KEY_ID and ASC_ISSUER_ID in the environment or in .env (git-ignored; the
@@ -45,8 +45,23 @@ env_value() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tr -d '"' |
 : "${ASC_KEY_ID:?ASC_KEY_ID missing: put it in .env or the environment}"
 : "${ASC_ISSUER_ID:?ASC_ISSUER_ID missing: put it in .env or the environment}"
 
-# An ad hoc signature for the export to replace: it signs what the archive's signature says (none yet, no entitlements)
-codesign --force --sign - "$ARCHIVE/Products/Applications/Nightdrive.app"
+# Entitlements reach the export ONLY through the archived app's signature (Ferry's build.sh found this): an unsigned
+# archive carries none. So the archive gets an ad hoc signature with the project's entitlements, which the export
+# replaces with its own.
+# - Xcode expands $(AppIdentifierPrefix) in a build, codesign doesn't: the release copies carry the team's prefix.
+# - The push entitlement goes in as production: without it a TestFlight build launches fine and APNs registration
+#   fails silently ("no valid aps-environment").
+# - The notification extension is signed first (a bundle's signature covers what is inside it), with the keychain
+#   group: without it, it can't read the keys, and every notification shows the relay's fallback line.
+TEAM=279G2UNHPN
+APP="$ARCHIVE/Products/Applications/Nightdrive.app"
+APPEX="$APP/PlugIns/NightdriveNotifications.appex"
+release_entitlements() { sed "s/\$(AppIdentifierPrefix)/$TEAM./" "$1" > "$2"; }
+release_entitlements NightdriveNotifications/NightdriveNotifications.entitlements build/release-notifications.entitlements
+release_entitlements Nightdrive/Nightdrive.entitlements build/release.entitlements
+plutil -replace aps-environment -string production build/release.entitlements
+codesign --force --sign - --entitlements build/release-notifications.entitlements "$APPEX"
+codesign --force --sign - --entitlements build/release.entitlements "$APP"
 
 # Signing and uploading use DIFFERENT credentials: Xcode's Apple account makes the distribution certificate and
 # profile (-allowProvisioningUpdates, which also registers the App ID sh.nightdrive.app the first time); an App Store
@@ -67,6 +82,17 @@ PLIST=build/verify/Payload/Nightdrive.app/Info.plist
   echo "ERROR: the exported app isn't sh.nightdrive.app: not uploading." >&2; exit 1; }
 plutil -extract NSMicrophoneUsageDescription raw -o - "$PLIST" >/dev/null || {
   echo "ERROR: no NSMicrophoneUsageDescription: the app would crash at the microphone. Not uploading." >&2; exit 1; }
+# A missing entitlement shows nowhere until notifications simply never arrive, or arrive unopened
+entitlements() { codesign -d --entitlements - --xml "build/verify/Payload/$1" 2>/dev/null; }
+fail() { echo "ERROR: $1: not uploading." >&2; echo "       $2" >&2; exit 1; }
+entitlements Nightdrive.app | plutil -extract aps-environment raw -o - - 2>/dev/null | grep -qx production ||
+  fail "the exported app has no aps-environment=production" "Enable Push Notifications for sh.nightdrive.app at developer.apple.com."
+[ -d build/verify/Payload/Nightdrive.app/PlugIns/NightdriveNotifications.appex ] ||
+  fail "the notification extension is missing" "Check the app's Embed Foundation Extensions."
+for bundle in Nightdrive.app Nightdrive.app/PlugIns/NightdriveNotifications.appex; do
+  entitlements "$bundle" | grep -q "$TEAM.sh.nightdrive.app.shared" ||
+    fail "$bundle has no keychain group $TEAM.sh.nightdrive.app.shared" "Check its entitlements file and the export's profile."
+done
 
 echo "==> uploading to App Store Connect (API key)"
 xcrun altool --upload-app -f "$PWD/build/export/Nightdrive.ipa" -t ios \

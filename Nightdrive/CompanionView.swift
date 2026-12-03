@@ -11,6 +11,9 @@ import SwiftUI
 struct CompanionView: View {
     let machine: URL
     let change: () -> Void
+    /// A tapped notification for this computer: its page opens the task or session once loaded (PushCenter)
+    var opening: PushOpening?
+    var opened: (UUID) -> Void = { _ in }
 
     @State private var link: ComputerLink?
     @State private var scheme: AppScheme?
@@ -24,7 +27,7 @@ struct CompanionView: View {
         ZStack {
             if let start, let scheme {
                 CompanionWebView(start: start, machine: machine, scheme: scheme, attempt: attempt, remote: remote,
-                                 failed: { failure = $0 }, settings: change)
+                                 failed: { failure = $0 }, settings: change, opening: opening, opened: opened)
                     .ignoresSafeArea()
                     .id(start)
             } else {

@@ -3,34 +3,40 @@ import SwiftUI
 /// Nightdrive on an iPad or an iPhone: a thin native shell around Companion's page on the computer (Nightdrive's
 /// config/companion/web). The views stay on the web; the shell does what a web app can't: the microphone permission
 /// kept for good (MicrophonePermission), native dictation, several computers (Places), and the Hub's copy of Tasks
-/// for when no computer is on (HubService, Nightdrive #4061).
+/// for when no computer is on (HubService, Nightdrive #4061), and the computers' notifications (PushCenter, #4360).
 @main
 struct NightdriveApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var places = Places()
     @State private var showPlaces = false
     @Environment(\.scenePhase) private var phase
     private let hub = HubService.shared
+    private let push = PushCenter.shared
 
     init() {
         HubService.registerBackground()
+        PushCenter.shared.start()
     }
 
     var body: some Scene {
         WindowGroup {
             Group {
                 if let machine = places.current {
-                    CompanionView(machine: machine, change: { showPlaces = true })
+                    CompanionView(machine: machine, change: { showPlaces = true },
+                                  opening: push.opening?.machine == machine ? push.opening : nil,
+                                  opened: { id in if push.opening?.id == id { push.opening = nil } })
                         .sheet(isPresented: $showPlaces) {
-                            PlacesView(places: places, hub: hub, close: { showPlaces = false })
+                            PlacesView(places: places, hub: hub, push: push, close: { showPlaces = false })
                         }
                 } else {
-                    PlacesView(places: places, hub: hub, close: nil)
+                    PlacesView(places: places, hub: hub, push: push, close: nil)
                 }
             }
             .background(Palette.background)
             .tint(Palette.accent)
             .preferredColorScheme(.dark)
             .task {
+                push.computers = { [places] in places.computers }
                 hub.setHub(places.hub)
                 // onChange(of: phase) doesn't fire for the phase the app starts in: the live sync would wait for the
                 // next time it comes to the front (a cold start with no sync, #3401)
@@ -47,6 +53,16 @@ struct NightdriveApp: App {
             case .background: hub.enteredBackground()
             default: break
             }
+            if now == .active { Task { await push.refreshAuthorization() } }
+        }
+        // A computer added or removed: subscribed there, or its subscription dropped
+        .onChange(of: places.computers) { Task { await push.sync() } }
+        // A tapped notification: its computer shown, over whatever was open (the page then opens the task or session)
+        .onChange(of: push.opening) { _, now in
+            guard let now else { return }
+            guard places.computers.contains(now.machine) else { return push.opening = nil }
+            places.choose(now.machine)
+            showPlaces = false
         }
     }
 }

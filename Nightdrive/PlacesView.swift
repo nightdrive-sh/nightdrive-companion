@@ -6,6 +6,7 @@ import SwiftUI
 struct PlacesView: View {
     @Bindable var places: Places
     var hub: HubService
+    var push: PushCenter
     /// nil at first launch: the view stays until a computer is added
     var close: (() -> Void)?
 
@@ -34,6 +35,7 @@ struct PlacesView: View {
                         .font(.inter(TypeSize.small))
                 }
                 HubSection(places: places, hub: hub)
+                NotificationsSection(push: push)
             }
             .font(.inter(TypeSize.text))
             .navigationTitle("Nightdrive")

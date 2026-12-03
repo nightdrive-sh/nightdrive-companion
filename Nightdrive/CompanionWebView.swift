@@ -13,6 +13,9 @@ struct CompanionWebView: UIViewRepresentable {
     let failed: (String?) -> Void
     /// The page asks for the app's computers and Hub (`window.nightdrive.settings()`, bridge 3)
     let settings: () -> Void
+    /// A tapped notification's task or session (PushCenter): its event fired in the page once it has loaded
+    let opening: PushOpening?
+    let opened: (UUID) -> Void
 
     @MainActor
     final class Coordinator {
@@ -20,12 +23,31 @@ struct CompanionWebView: UIViewRepresentable {
         let permission: MicrophonePermission
         let speech: SpeechBridge
         var attempt = 0
+        weak var web: WKWebView?
+        /// The page has loaded (its modules, and so its listeners, are there)
+        var loaded = false
+        var opening: PushOpening?
+        var opened: (UUID) -> Void = { _ in }
+        private var done: UUID?
+
+        /// The opening's event, once: now if the page is there, else when it has loaded
+        func open() {
+            guard loaded, let opening, opening.id != done, let web else { return }
+            done = opening.id
+            if let script = opening.script { web.evaluateJavaScript(script, completionHandler: nil) }
+            let id = opening.id, opened = opened
+            Task { @MainActor in opened(id) }   // not in the middle of SwiftUI's update, which may have called this
+        }
 
         init(start: URL, machine: URL, remote: RemoteMicrophone, failed: @escaping (String?) -> Void,
              settings: @escaping () -> Void) {
             navigation = WebNavigation(machine: machine, start: start, failed: failed)
             permission = MicrophonePermission(machine: machine)
             speech = SpeechBridge(machine: machine, remote: remote, settings: settings)
+            navigation.finished = { [weak self] in
+                self?.loaded = true
+                self?.open()
+            }
         }
     }
 
@@ -62,6 +84,7 @@ struct CompanionWebView: UIViewRepresentable {
         web.isInspectable = true    // Safari › Develop on the Mac
         #endif
         web.load(URLRequest(url: start))
+        context.coordinator.web = web
         return web
     }
 
@@ -70,7 +93,11 @@ struct CompanionWebView: UIViewRepresentable {
         context.coordinator.speech.settings = settings
         if attempt != context.coordinator.attempt {
             context.coordinator.attempt = attempt
+            context.coordinator.loaded = false
             web.load(URLRequest(url: start))
         }
+        context.coordinator.opened = opened
+        context.coordinator.opening = opening
+        context.coordinator.open()
     }
 }

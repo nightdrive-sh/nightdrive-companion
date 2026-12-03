@@ -14,7 +14,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   its files from the copy, `/api/…` on to the computer, #4071), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background).
+  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `PushCenter`
+  (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
   Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
@@ -24,6 +25,12 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   like Hub/: `WebManifest` (Nightdrive's `GET /api/app/manifest`, `config/companion/lib/webfiles.py`), `WebCopy` (the
   copy, synced whole or not at all), `WebAPI` (what the page may send on: any `/api/…` path, GET/HEAD/POST). Contract:
   Nightdrive's protocol.md › The app's copy.
+- `Push/`: the computers' notifications (#4360, Nightdrive #2894's note › Contract details), Foundation only, compiled
+  into the app and into `NightdriveNotifications/` (the Notification Service Extension that decrypts a push) and a
+  package of its own for its tests: `PushCrypto` (RFC 8291, ported from Ferry's FerryKit), `PushKeychain` (the keys in
+  the keychain group the extension shares), `PushMessage` (the payload, the tap's target and the page's event),
+  `PushRelay` (Ferry's relay API), `PushComputer` (the computer's `/api/push`), `PushState` + `PushRegistrar` (keeping
+  every computer subscribed). `NightdriveUITests/` holds the UI test tools/push-sim.sh runs.
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.
 - Bundle ID `sh.nightdrive.app`, team 279G2UNHPN (Feature's, Ferry's), shown as *Nightdrive*.
@@ -44,6 +51,11 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   `../nightdrive-companion-web`). The speech-recognition dialog stays over its screenshots (simctl can't grant it).
 - `tools/mac.sh tools/tasks-sim.sh`, `notes-sim.sh`, `inbox-sim.sh`: Tasks, Notes and Inbox through a test Hub with the
   computer's Companion off, against the page in `../nightdrive-companion-web` (dev's, by default).
+- `tools/mac.sh tools/push-sim.sh`: #4360's notification end to end: a test computer (`tools/push-computer.py`:
+  Companion's demo with the push endpoints), Ferry's relay code as Companion's relay handing pushes over with simctl,
+  and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
+  The simulator doesn't run notification service extensions for a simctl push (checked on iOS 27): the banner there is
+  the relay's fallback; the title and body show only on a device, through the real relay (Nightdrive #4359).
 - `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
   (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
   git-ignored). Each upload spends a build number (100 + commit count): commit first.

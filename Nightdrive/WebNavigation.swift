@@ -11,6 +11,8 @@ final class WebNavigation: NSObject, WKNavigationDelegate {
     /// The page's address: the app's copy (Machine.appURL), or the computer's own for a Nightdrive before #4071
     let start: URL
     var failed: (String?) -> Void
+    /// Each load that finished: the page's scripts have run (a tapped notification's event waits for it)
+    var finished: () -> Void = {}
 
     init(machine: URL, start: URL, failed: @escaping (String?) -> Void) {
         self.machine = machine
@@ -51,6 +53,7 @@ final class WebNavigation: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         failed(nil)
+        finished()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
