@@ -14,10 +14,12 @@ import UIKit
 /// Version 4 (Nightdrive #4214): nothing new to call: a page load (its own Reload) brings the computer's new files into
 /// the app's copy first (AppScheme, ComputerLink.fresh), so the page's "New version available" can simply reload.
 ///
+/// Version 5 (Nightdrive #4363): `desktop()`, the page's Desktop card opening the app's view of the computer's screen (DesktopView).
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 4
+    static let version = 5
 
     @MainActor static var source: String { """
     (() => {
@@ -68,9 +70,11 @@ enum SpeechBridgeScript {
 
       const microphone = wanted => handler.postMessage({ id: 0, op: "microphone", wanted: wanted === true });
       const settings = () => handler.postMessage({ id: 0, op: "settings" });
+      const desktop = () => handler.postMessage({ id: 0, op: "desktop" });
 
       window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
-                                          SpeechRecognition, microphone, settings, _speech: event });
+                                          SpeechRecognition, microphone, settings, desktop,
+                                          _speech: event });
     })();
     """ }
 

@@ -21,13 +21,15 @@ struct CompanionView: View {
     @State private var failure: String?
     @State private var attempt = 0
     @State private var remote = RemoteMicrophone()
+    @State private var desktop = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
             if let start, let scheme {
                 CompanionWebView(start: start, machine: machine, scheme: scheme, attempt: attempt, remote: remote,
-                                 failed: { failure = $0 }, settings: change, opening: opening, opened: opened)
+                                 failed: { failure = $0 }, settings: change, desktop: { desktop = true },
+                                 opening: opening, opened: opened)
                     .ignoresSafeArea()
                     .id(start)
             } else {
@@ -42,7 +44,17 @@ struct CompanionView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: remote.listening)
-        .task(id: machine) { await open() }
+        // The computer's screen, over the page (#4363)
+        .fullScreenCover(isPresented: $desktop) {
+            DesktopView(machine: machine, close: { desktop = false })
+        }
+        .task(id: machine) {
+            #if DEBUG
+            // tools/desktop-sim.sh can open it at the start, without the page (-desktop YES)
+            if UserDefaults.standard.bool(forKey: "desktop") { desktop = true }
+            #endif
+            await open()
+        }
         // Back in front: the error showing (Tailscale was off) tries again; otherwise a look at the computer, which
         // brings the page's new files (the open page offers to reload)
         .onChange(of: phase) { _, now in

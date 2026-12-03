@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		ND000303 /* RoyalVNCKit in Frameworks */ = {isa = PBXBuildFile; productRef = ND000302; };
+		ND000304 /* RoyalVNCKit in Embed Frameworks: a dynamic library */ = {isa = PBXBuildFile; productRef = ND000302; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		ND000281 /* NightdriveNotifications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ND0002A1; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -35,6 +37,15 @@
 			dstSubfolderSpec = 13;
 			files = (ND000281);
 			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ND000292 /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (ND000304);
+			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -72,7 +83,7 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		ND0000C1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		ND0000C1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (ND000303); runOnlyForDeploymentPostprocessing = 0; };
 		ND0000C2 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		ND0002C1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
@@ -86,10 +97,11 @@
 		ND0000E1 /* Nightdrive */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = ND0000F1;
-			buildPhases = (ND000101, ND0000C1, ND000111, ND000291);
+			buildPhases = (ND000101, ND0000C1, ND000111, ND000291, ND000292);
 			buildRules = ();
 			dependencies = (ND000221);
 			fileSystemSynchronizedGroups = (ND0000B1, ND0003B1);
+			packageProductDependencies = (ND000302);
 			name = Nightdrive;
 			productName = Nightdrive;
 			productReference = ND0000A1;
@@ -140,6 +152,7 @@
 			knownRegions = (en, Base);
 			mainGroup = ND0000D0;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (ND000301);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = ND0000D1;
 			projectDirPath = "";
@@ -164,6 +177,25 @@
 		ND000121 = {isa = PBXTargetDependency; target = ND0000E1; targetProxy = ND000122; };
 		ND000221 = {isa = PBXTargetDependency; target = ND0002E1; targetProxy = ND000222; };
 /* End PBXTargetDependency section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		ND000301 /* RoyalVNCKit: the Desktop view's VNC (MIT), by revision as it builds with unsafe flags */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/royalapplications/royalvnc.git";
+			requirement = {
+				kind = revision;
+				revision = 090b96eddeee183e9fec293c5cd881d302a4349d;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		ND000302 /* RoyalVNCKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ND000301;
+			productName = RoyalVNCKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		ND000141 /* Debug (project) */ = {

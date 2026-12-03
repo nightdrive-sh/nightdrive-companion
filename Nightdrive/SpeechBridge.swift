@@ -15,6 +15,8 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
     let remote: RemoteMicrophone
     /// The page's `settings()` (bridge 3): the app's computers and Hub
     var settings: () -> Void
+    /// The page's `desktop()` (bridge 5): the computer's screen (DesktopView)
+    var desktop: () -> Void = {}
     private let dictation = Dictation()
     private var current = 0             // the page's id of the listening Dictation has now
     private weak var web: WKWebView?
@@ -67,6 +69,8 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             remote.wanted = body["wanted"] as? Bool == true
         case "settings":
             settings()
+        case "desktop":
+            desktop()
         default:
             break
         }

@@ -21,6 +21,12 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
   under Application Support/Hub (`HubFolder`), and the queue of outgoing changes is the copy against its manifest.
   Keep files ~200–400 lines, plan a new feature in small files from the start.
+- `Nightdrive/Desktop/`: the computer's screen (#4363, Nightdrive #3185's contract), opened by the page's Desktop card
+  (bridge 5, `desktop()`): `DesktopAPI` (`/api/vnc/start` and `/stop`), `DesktopConnection` (RoyalVNCKit, MIT, pinned
+  by revision in the project as it builds with unsafe flags, embedded as a dynamic framework), `DesktopScreen` (the
+  picture, touch as the pointer), `DesktopInput` + `DesktopKeys` (the on-screen and hardware keyboards as X11 keysyms),
+  `DesktopView` (its bar, the output picker). RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not
+  RSA-AES or VeNCrypt: the computer's wayvnc runs with relax_encryption and a user (the tailnet encrypts the link).
 - `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
   like Hub/: `WebManifest` (Nightdrive's `GET /api/app/manifest`, `config/companion/lib/webfiles.py`), `WebCopy` (the
   copy, synced whole or not at all), `WebAPI` (what the page may send on: any `/api/…` path, GET/HEAD/POST). Contract:
@@ -56,6 +62,11 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
   The simulator doesn't run notification service extensions for a simctl push (checked on iOS 27): the banner there is
   the relay's fallback; the title and body show only on a device, through the real relay (Nightdrive #4359).
+- `tools/mac.sh tools/desktop-sim.sh HOST PORT USER PASSWORD`: #4363's done-when in the simulator: a test computer
+  (`tools/desktop-computer.py`) hands out a test wayvnc's screen, e.g. a Nightdrive sandbox's on the tailnet (`nightdrive
+  sandbox --name N vnc`, then wayvnc again with a config of `enable_auth`, `relax_encryption`, `username`, `password`);
+  the UI test taps the page's Desktop card, taps the screen's right half and types a line there. What the tap and the
+  keys did is checked in the sandbox (`hyprctl activewindow`, the typed command's file).
 - `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
   (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
   git-ignored). Each upload spends a build number (100 + commit count): commit first.

@@ -13,6 +13,8 @@ struct CompanionWebView: UIViewRepresentable {
     let failed: (String?) -> Void
     /// The page asks for the app's computers and Hub (`window.nightdrive.settings()`, bridge 3)
     let settings: () -> Void
+    /// The page asks for the computer's screen (`window.nightdrive.desktop()`, bridge 5)
+    let desktop: () -> Void
     /// A tapped notification's task or session (PushCenter): its event fired in the page once it has loaded
     let opening: PushOpening?
     let opened: (UUID) -> Void
@@ -63,6 +65,7 @@ struct CompanionWebView: UIViewRepresentable {
         // The page's own address in the app: its files from the copy, its requests on to the computer
         config.setURLSchemeHandler(scheme, forURLScheme: AppScheme.scheme)
         // Native dictation for the page's hold-to-talk buttons (web/speech.js takes it over the browser's own)
+        context.coordinator.speech.desktop = desktop
         context.coordinator.speech.install(in: config)
         #if DEBUG
         DebugProbe.install(in: config)
@@ -91,6 +94,7 @@ struct CompanionWebView: UIViewRepresentable {
     func updateUIView(_ web: WKWebView, context: Context) {
         context.coordinator.navigation.failed = failed
         context.coordinator.speech.settings = settings
+        context.coordinator.speech.desktop = desktop
         if attempt != context.coordinator.attempt {
             context.coordinator.attempt = attempt
             context.coordinator.loaded = false
