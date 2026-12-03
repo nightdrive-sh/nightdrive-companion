@@ -41,14 +41,20 @@ final class DesktopConnection {
 
     var computerName: String { Places.name(machine) }
 
-    /// Shares `output` (the computer's choice when nil) and connects to it. A share already open is left first.
-    func open(output: String? = nil) async {
+    /// What the last open asked for, for Try again and the app back in front (extend asks for a new screen each time:
+    /// the computer removed the last one when its share stopped)
+    private(set) var request: DesktopStart?
+
+    /// Asks the computer to share (mirror: one of its screens, extend: a new one this size) and connects to it. A share
+    /// already open is left first.
+    func open(_ start: DesktopStart) async {
         attempt += 1
         let mine = attempt
+        request = start
         drop()
         phase = .starting
         do {
-            let share = try await api.start(output: output)
+            let share = try await api.start(start)
             guard mine == attempt else { return }
             self.share = share
             connect(share)
@@ -176,6 +182,8 @@ final class DesktopConnection {
         case DesktopAPI.Failure.off: return "\(computer) isn't on, or can't be reached."
         case DesktopAPI.Failure.refused(let why): return why
         case DesktopAPI.Failure.old: return "\(computer)'s Nightdrive can't share its screen yet: update it."
+        case DesktopAPI.Failure.noExtend:
+            return "Update Nightdrive on \(computer) to extend its desktop to this screen. Mirror shows its own screens."
         case let e as VNCError where e.isAuthenticationError:
             return "\(computer) didn't take the screen's one-time password. Try again."
         case let e as VNCError: return "The screen's connection failed: \(e.localizedDescription)"

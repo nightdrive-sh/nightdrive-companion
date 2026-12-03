@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
-// The app's Hub sync (Nightdrive/Hub), its copy of Companion's page (Nightdrive/Web) and its notifications (Push) as
-// packages, only for their tests: `swift test` on the Mac (tools/mac.sh tools/test.sh). The app compiles the same files
-// itself, through the project's synchronized groups.
+// The app's Hub sync (Nightdrive/Hub), its copy of Companion's page (Nightdrive/Web), its notifications (Push) and the
+// Desktop's start (Nightdrive/Desktop/Start) as packages, only for their tests: `swift test` on the Mac (tools/mac.sh
+// tools/test.sh). The app compiles the same files itself, through the project's synchronized groups.
 import PackageDescription
 
 let package = Package(
@@ -16,5 +16,8 @@ let package = Package(
         // The notifications (Nightdrive #4360): decryption, the payload, and keeping the computers subscribed
         .target(name: "Push", path: "Push"),
         .testTarget(name: "PushTests", dependencies: ["Push"], path: "Tests/PushTests", resources: [.copy("Fixtures")]),
+        // The Desktop view's Mirror | Extend (Nightdrive #4396): the start's request and the pick kept
+        .target(name: "DesktopStart", path: "Nightdrive/Desktop/Start"),
+        .testTarget(name: "DesktopStartTests", dependencies: ["DesktopStart"], path: "Tests/DesktopStartTests"),
     ]
 )

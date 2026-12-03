@@ -25,8 +25,10 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   (bridge 5, `desktop()`): `DesktopAPI` (`/api/vnc/start` and `/stop`), `DesktopConnection` (RoyalVNCKit, MIT, pinned
   by revision in the project as it builds with unsafe flags, embedded as a dynamic framework), `DesktopScreen` (the
   picture, touch as the pointer), `DesktopInput` + `DesktopKeys` (the on-screen and hardware keyboards as X11 keysyms),
-  `DesktopView` (its bar, the output picker). RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not
-  RSA-AES or VeNCrypt: the computer's wayvnc runs with relax_encryption and a user (the tailnet encrypts the link).
+  `DesktopView` (its bar: Mirror | Extend, the output picker), `Start/DesktopStart` (#4396, #4364's contract: the
+  start's body per mode, Extend's size in pixels and scale, the pick kept; Foundation only, a package for its tests).
+  RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not RSA-AES or VeNCrypt: the computer's wayvnc
+  runs with relax_encryption and a user (the tailnet encrypts the link).
 - `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
   like Hub/: `WebManifest` (Nightdrive's `GET /api/app/manifest`, `config/companion/lib/webfiles.py`), `WebCopy` (the
   copy, synced whole or not at all), `WebAPI` (what the page may send on: any `/api/…` path, GET/HEAD/POST). Contract:
@@ -66,7 +68,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   (`tools/desktop-computer.py`) hands out a test wayvnc's screen, e.g. a Nightdrive sandbox's on the tailnet (`nightdrive
   sandbox --name N vnc`, then wayvnc again with a config of `enable_auth`, `relax_encryption`, `username`, `password`);
   the UI test taps the page's Desktop card, taps the screen's right half and types a line there. What the tap and the
-  keys did is checked in the sandbox (`hyprctl activewindow`, the typed command's file).
+  keys did is checked in the sandbox (`hyprctl activewindow`, the typed command's file). With no arguments (`- DEVICE`
+  for another simulator) only #4396's test runs: Extend's request, the pick kept, an old Nightdrive.
 - `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
   (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
   git-ignored). Each upload spends a build number (100 + commit count): commit first.

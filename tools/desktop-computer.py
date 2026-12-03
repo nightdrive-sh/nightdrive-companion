@@ -6,8 +6,12 @@ test wayvnc elsewhere (a Nightdrive sandbox's, `nightdrive sandbox vnc` with rel
     DESKTOP_VNC_HOST, DESKTOP_VNC_PORT, DESKTOP_VNC_USER, DESKTOP_VNC_PASSWORD
 
     POST /api/vnc/start {output?}   {host, port, username, password, output, outputs}: two outputs, both that wayvnc
+    POST /api/vnc/start {mode: "extend", width, height, scale}   the same, output being a new HEADLESS-2 (#4364's
+                                    contract; the same wayvnc too), 400 for a size that isn't whole pixels
     POST /api/vnc/stop  {}          {ok}
     GET  /mock/calls                {"calls": [...]}: the starts and stops the app made, in order
+    POST /mock/reset                forgets the calls
+    POST /mock/old  {old: bool}     answers as a Nightdrive before #4364: reads no mode, mirrors (Nightdrive #4396)
 
 Run from Companion's lib/ (it imports its server):
     cd ../nightdrive-companion-web/lib && python3 .../desktop-computer.py 18766
@@ -24,6 +28,7 @@ import server   # noqa: E402  Companion's, from the current directory (its lib/)
 OUTPUTS = [{"name": "WAYLAND-1", "label": "Built-in", "width": 1512, "height": 982},
            {"name": "DP-1", "label": "Studio Display", "width": 2560, "height": 1440}]
 CALLS = []
+OLD = {"old": False}
 LOCK = threading.Lock()
 
 
@@ -40,6 +45,13 @@ class DesktopHandler(server.Handler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/mock/reset":
+            with LOCK:
+                CALLS.clear()
+            return self._send(200, {"ok": True})
+        if path == "/mock/old":
+            OLD["old"] = bool((self._body() or {}).get("old"))
+            return self._send(200, {"ok": True})
         if path not in ("/api/vnc/start", "/api/vnc/stop"):
             return super().do_POST()
         if self.headers.get("X-Companion") != "1":
@@ -50,13 +62,18 @@ class DesktopHandler(server.Handler):
         print(f"desktop-computer: {path} {body}", flush=True)
         if path == "/api/vnc/stop":
             return self._send(200, {"ok": True})
+        share = {"host": os.environ["DESKTOP_VNC_HOST"], "port": int(os.environ["DESKTOP_VNC_PORT"]),
+                 "username": os.environ.get("DESKTOP_VNC_USER", ""), "password": os.environ["DESKTOP_VNC_PASSWORD"],
+                 "outputs": OUTPUTS}
+        if body.get("mode") == "extend" and not OLD["old"]:
+            w, h, scale = body.get("width"), body.get("height"), body.get("scale")
+            if not all(isinstance(v, int) and v > 0 for v in (w, h, scale)) or w % scale or h % scale:
+                return self._send(400, {"error": f"Not a screen's size: {w}×{h} at {scale}"})
+            return self._send(200, {**share, "output": "HEADLESS-2"})
         output = body.get("output") or OUTPUTS[0]["name"]
         if output not in [o["name"] for o in OUTPUTS]:
             return self._send(400, {"error": f"No screen called {output}"})
-        return self._send(200, {"host": os.environ["DESKTOP_VNC_HOST"], "port": int(os.environ["DESKTOP_VNC_PORT"]),
-                                "username": os.environ.get("DESKTOP_VNC_USER", ""),
-                                "password": os.environ["DESKTOP_VNC_PASSWORD"],
-                                "output": output, "outputs": OUTPUTS})
+        return self._send(200, {**share, "output": output})
 
 
 def main():

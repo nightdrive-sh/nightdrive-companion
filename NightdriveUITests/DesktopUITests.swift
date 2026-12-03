@@ -50,6 +50,96 @@ final class DesktopUITests: XCTestCase {
         RunLoop.current.run(until: .now.addingTimeInterval(1.5))
     }
 
+    /// Mirror | Extend (Nightdrive #4396): Extend asks the computer for a screen of the view's size in pixels at the
+    /// device's scale, the pick is there again after a relaunch and its first start extends, and a Nightdrive before
+    /// #4364 (it mirrors whatever was asked) gets "Update Nightdrive" and its share stopped. With a real wayvnc behind
+    /// the test computer (DESKTOP_VNC set) the extended screen connects too.
+    func testExtendAsksForThisScreenAndIsKept() throws {
+        guard let computer = env["DESKTOP_COMPUTER"] else { throw XCTSkip("run by tools/desktop-sim.sh") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-machine.url", computer, "-desktop", "YES"]
+        mock(computer, "old", ["old": false])
+        app.launch()
+        let mode = app.segmentedControls["desktop.mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 30), "no Mirror | Extend")
+        mode.buttons["Mirror"].tap()
+        XCTAssertNotNil(start(computer, timeout: 10) { $0["mode"] == nil }, "no mirror's start")
+        mock(computer, "reset")
+
+        mode.buttons["Extend"].tap()
+        let extend = try XCTUnwrap(start(computer, timeout: 10) { $0["mode"] as? String == "extend" }, "no extend")
+        let w = try XCTUnwrap(extend["width"] as? Int), h = try XCTUnwrap(extend["height"] as? Int)
+        let scale = try XCTUnwrap(extend["scale"] as? Int)
+        let screen = app.windows.firstMatch.frame.size
+        XCTAssertEqual(CGFloat(scale), UIScreen.main.scale)
+        // The view below the bar, to the screen's edges: the window's width, its height below the bar (44 points high)
+        let below = screen.height - (mode.frame.midY + 22)
+        XCTAssertEqual(CGFloat(w), screen.width * CGFloat(scale), accuracy: CGFloat(2 * scale))
+        XCTAssertEqual(CGFloat(h), below * CGFloat(scale), accuracy: CGFloat(2 * scale), "for a \(screen) screen")
+        XCTAssertNil(extend["output"])
+        XCTAssertTrue(mode.buttons["Extend"].isSelected)
+        if env["DESKTOP_VNC_REAL", default: ""] != "" {
+            XCTAssertTrue(app.descendants(matching: .any)["desktop.connected"].waitForExistence(timeout: 30),
+                          "the extended screen didn't connect")
+            RunLoop.current.run(until: .now.addingTimeInterval(2))
+        }
+        shot("extend")
+
+        // Kept: the next time starts extended without a tap
+        app.terminate()
+        mock(computer, "reset")
+        app.launch()
+        XCTAssertTrue(mode.waitForExistence(timeout: 30))
+        XCTAssertTrue(mode.buttons["Extend"].isSelected, "the pick wasn't kept")
+        XCTAssertNotNil(start(computer, timeout: 10) { $0["mode"] as? String == "extend" }, "the first start didn't extend")
+
+        // An old Nightdrive mirrors instead: the app says to update it and stops that share
+        app.terminate()
+        mock(computer, "old", ["old": true])
+        mock(computer, "reset")
+        app.launch()
+        let failed = app.staticTexts["desktop.failed"]
+        XCTAssertTrue(failed.waitForExistence(timeout: 30), "no word for an old Nightdrive")
+        XCTAssertTrue(failed.label.contains("Update Nightdrive"), failed.label)
+        XCTAssertTrue(calls(computer).contains { $0.path == "/api/vnc/stop" }, "the mirror it made wasn't stopped")
+        shot("old")
+        mock(computer, "old", ["old": false])
+
+        // Back to Mirror, as the other test expects it
+        mock(computer, "reset")
+        mode.buttons["Mirror"].tap()
+        XCTAssertNotNil(start(computer, timeout: 10) { $0["mode"] == nil })
+        app.terminate()
+    }
+
+    /// The test computer's record of the app's starts and stops
+    func calls(_ computer: String) -> [(path: String, body: [String: Any])] {
+        guard let url = URL(string: "mock/calls", relativeTo: URL(string: computer)),
+              let data = try? Data(contentsOf: url),
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let calls = o["calls"] as? [[String: Any]] else { return [] }
+        return calls.map { ($0["path"] as? String ?? "", $0["body"] as? [String: Any] ?? [:]) }
+    }
+
+    /// The first start's body that `matches`, waited for
+    func start(_ computer: String, timeout: TimeInterval, matches: ([String: Any]) -> Bool) -> [String: Any]? {
+        let end = Date.now.addingTimeInterval(timeout)
+        repeat {
+            if let c = calls(computer).first(where: { $0.path == "/api/vnc/start" && matches($0.body) }) { return c.body }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.3))
+        } while Date.now < end
+        return nil
+    }
+
+    func mock(_ computer: String, _ what: String, _ body: [String: Any] = [:]) {
+        var req = URLRequest(url: URL(string: "mock/\(what)", relativeTo: URL(string: computer))!)
+        req.httpMethod = "POST"
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        let done = expectation(description: what)
+        URLSession.shared.dataTask(with: req) { _, _, _ in done.fulfill() }.resume()
+        wait(for: [done], timeout: 5)
+    }
+
     /// One of the on-screen keyboard's keys, by any of its labels (the simulator's language names them); a symbol on
     /// the other page of keys after switching to it
     func tapKey(_ keyboard: XCUIElement, _ labels: [String]) {
