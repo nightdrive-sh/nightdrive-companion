@@ -57,7 +57,7 @@ enum DebugProbe {
 
     /// tools/tasks-sim.sh's (`-tasksprobe YES`, Nightdrive #3401): the Tasks tab's rows and its sync line every 1.5 s,
     /// and the steps of `-tasks.do` done once through the view's own buttons, as a person would: `view:ID` (a project),
-    /// `add:TITLE` (the sheet's Add), `done:TITLE` (the row's circle), `open:TITLE` (the task's page, Nightdrive #4199),
+    /// `add:TITLE` (the sheet's Add), `done:TITLE` (a ready row's Done, else the page's), `open:TITLE` (the task's page, Nightdrive #4199),
     /// `pane:N` (its Note | Claude switch), separated by `|`; the page's title, its conversation's lines, whether it
     /// has its field and its off line are said with the rows
     private static func tasksScript(_ steps: [String]) -> String {
@@ -92,7 +92,18 @@ enum DebugProbe {
                 document.querySelector(".tk-f-title").value = arg;
                 document.querySelector(".sheet .yes").click();
               }
-              if (op === "done") row(arg)?.querySelector(".tk-check").click();
+              // A row's mark opens its page since Nightdrive #4236: a ready row's own Done, else the page's
+              if (op === "done") {
+                const quick = row(arg)?.querySelector(".tk-done");
+                if (quick) quick.click();
+                else {
+                  row(arg)?.querySelector(".tk-title").click();
+                  for (let i = 0; i < 20 && !document.querySelector(".tk-app.paged .tp-done"); i++) await wait(150);
+                  document.querySelector(".tk-app.paged .tp-done")?.click();
+                  await wait(600);
+                  document.querySelector(".tk-app.paged .tp-back")?.click();
+                }
+              }
               if (op === "open") row(arg)?.querySelector(".tk-title").click();
               if (op === "pane") document.querySelector(`.tp-segs [data-pane="${arg}"]`)?.click();
               await wait(1200);
