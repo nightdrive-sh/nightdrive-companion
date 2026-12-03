@@ -1,0 +1,267 @@
+import Foundation
+import XCTest
+
+@testable import HubSync
+
+/// Inbox in the app (Nightdrive #4246): InboxMerge against the Hub's shared cases (tests/cases/inbox_merge.json, which
+/// Nightdrive's hub_merge_cases_test runs too), the page's JSON from the copy (InboxCopy), marks that keep their first
+/// time and never touch `updated`, a file's ranges; and through a real Hub between two devices the scenarios of
+/// Nightdrive's config/hub/lib/inbox_sync_test.py.
+final class InboxSyncTests: XCTestCase {
+    static let m1 = "20261202-120000-aaaa"
+    static let read = "2026-12-02T13:00:00+02:00"
+
+    /// A message.json as store.create writes it
+    static func message(_ id: String = m1, title: String = "Build done", host: String = "laptop",
+                        files: [String] = [], actions: String = "[]", extra: String = "") -> String {
+        let att = files.map { "  {\n   \"name\": \"\($0)\",\n   \"type\": \"image/png\",\n   \"size\": 4\n  }" }
+        return """
+        {
+         "v": 1,
+         "id": "\(id)",
+         "title": "\(title)",
+         "body": "It built.",
+         "at": "2026-12-02T12:00:00+02:00",
+         "updated": "2026-12-02T12:00:00+02:00",
+         "read": null,
+         "archived_at": null,
+         "host": "\(host)",\(extra)
+         "from": {
+          "app": "Godot",
+          "kind": "app"
+         },
+         "task": null,
+         "attachments": \(att.isEmpty ? "[]" : "[\n" + att.joined(separator: ",\n") + "\n ]"),
+         "actions": \(actions)
+        }
+
+        """
+    }
+
+    func put(_ folder: HubFolder, _ id: String = m1, _ text: String? = nil, files: [String: String] = [:]) throws {
+        try folder.put("\(id)/message.json", text ?? Self.message(id, files: files.keys.sorted()), "inbox")
+        for (name, body) in files { try folder.put("\(id)/\(name)", body, "inbox") }
+    }
+
+    func msg(_ folder: HubFolder, _ id: String = m1) -> [String: Any]? {
+        HubFolder.read(folder.file("inbox", "\(id)/message.json"))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    // MARK: The merge
+
+    func testMergeCases() throws {
+        let doc = try JSONSerialization.jsonObject(with: TestHub.cases("inbox_merge.json")) as! [String: Any]
+        let cases = doc["cases"] as! [[String: Any]]
+        XCTAssertGreaterThan(cases.count, 10)
+        for c in cases {
+            let name = c["name"] as! String
+            let data = { (k: String) in Data((c[k] as! String).utf8) }
+            let got = InboxMerge.merge(base: data("base"), mine: data("mine"), theirs: data("theirs"))
+            guard let want = c["expect"] as? [String: Any] else {
+                XCTAssertNil(got, "\(name): merged, but the case says it can't be")
+                continue
+            }
+            guard let got, let obj = try? JSONSerialization.jsonObject(with: got) as? [String: Any] else {
+                XCTFail("\(name): couldn't merge")
+                continue
+            }
+            XCTAssertEqual(obj as NSDictionary, want as NSDictionary, name)
+        }
+    }
+
+    func testTheFilesOrderAndFormStay() throws {
+        let text = Self.message()
+        XCTAssertEqual(String(decoding: InboxJSON(Data(text.utf8))!.data, as: UTF8.self), text)
+        XCTAssertEqual(InboxJSON.topKeys(Data(text.utf8)).prefix(4), ["v", "id", "title", "body"])
+    }
+
+    // MARK: The page's JSON
+
+    func testTheListAndAMessage() throws {
+        let folder = tempFolder("iPhone")
+        try put(folder, Self.m1, Self.message(files: ["shot 1.png"], actions: """
+        [
+          {"kind": "run", "label": "Run", "argv": ["python3", "-m", "unittest", "it's here"], "dir": "/tmp"},
+          {"kind": "url", "label": "Docs", "url": "https://nightdrive.sh"}
+         ]
+        """), files: ["shot 1.png": "PNG!"])
+        let old = "20261201-090000-bbbb"
+        try put(folder, old, Self.message(old, title: "Old", extra: "\n \"made\": 4100,").replacingOccurrences(
+            of: "\"archived_at\": null", with: "\"archived_at\": \"2026-12-01T10:00:00+02:00\""))
+        try put(folder, "20261202-110000-cccc", Self.message("20261202-110000-cccc", title: "Read").replacingOccurrences(
+            of: "\"read\": null", with: "\"read\": \"\(Self.read)\""))
+        try folder.put("not-a-message/message.json", "{}", "inbox")
+        let copy = InboxCopy(root: folder.files("inbox"))
+
+        let list = copy.list(InboxCopy.Listing { _ in nil })
+        let rows = list["messages"] as! [[String: Any]]
+        XCTAssertEqual(rows.map { $0["id"] as! String }, [Self.m1, "20261202-110000-cccc"])
+        XCTAssertEqual(list["total"] as? Int, 2)
+        XCTAssertEqual(list["unread"] as? Int, 1)
+        XCTAssertEqual(list["source"] as? String, "app")
+        XCTAssertNil(list["archived"])       // the archive and the search are #4262's: the page knows it from this
+        XCTAssertNil(rows[0]["body"])
+        XCTAssertEqual(rows[0]["attachments"] as? Int, 1)
+        XCTAssertEqual(rows[0]["actions"] as? Int, 2)
+        XCTAssertEqual((rows[0]["from"] as? [String: Any])?["app"] as? String, "Godot")
+        let version = list["version"] as! String
+        XCTAssertEqual(copy.list(InboxCopy.Listing { $0 == "since" ? version : nil })["same"] as? Bool, true)
+
+        let m = try copy.show(Self.m1)
+        XCTAssertEqual(m["body"] as? String, "It built.")
+        let files = m["attachments"] as! [[String: Any]]
+        XCTAssertEqual(files.first?["url"] as? String, "/api/inbox/\(Self.m1)/files/shot%201.png")
+        let actions = m["actions"] as! [[String: Any]]
+        XCTAssertEqual(actions[0]["line"] as? String, "python3 -m unittest 'it'\"'\"'s here'")
+        XCTAssertNil(actions[1]["line"])
+
+        let (url, type) = try copy.file(Self.m1, "shot 1.png")
+        XCTAssertEqual(HubFolder.read(url), Data("PNG!".utf8))
+        XCTAssertEqual(type, "image/png")
+        for (id, name) in [(Self.m1, "message.json"), (Self.m1, "other.png"), (Self.m1, "../x"), ("nope", "a")] {
+            XCTAssertThrowsError(try copy.file(id, name), "\(id)/\(name)")
+        }
+        XCTAssertThrowsError(try copy.show("20261202-120000-ffff"))
+    }
+
+    func testMarksKeepTheFirstTimeAndNeverUpdated() async throws {
+        let folder = tempFolder("iPhone")
+        try put(folder)
+        let copy = InboxCopy(root: folder.files("inbox"))
+        let writes = Writes()
+        let write: InboxCopy.Write = { p, d in
+            await writes.add(p)
+            try HubFolder.write(folder.file("inbox", p), d)
+        }
+        _ = try await copy.mark(Self.m1, .read, write: write)
+        let first = msg(folder)?["read"] as? String
+        XCTAssertNotNil(first)
+        _ = try await copy.mark(Self.m1, .read, write: write)     // read again: its time kept, nothing written
+        XCTAssertEqual(msg(folder)?["read"] as? String, first)
+        _ = try await copy.mark(Self.m1, .archive, write: write)
+        _ = try await copy.mark(Self.m1, .unread, write: write)
+        let m = msg(folder)!
+        XCTAssertTrue(m["read"] is NSNull)
+        XCTAssertNotNil(m["archived_at"] as? String)
+        XCTAssertEqual(m["updated"] as? String, "2026-12-02T12:00:00+02:00")
+        let count = await writes.paths.count
+        XCTAssertEqual(count, 3)
+        // Only the marked lines changed: the rest of the file as the computer wrote it
+        let text = folder.text("\(Self.m1)/message.json", "inbox")!
+        XCTAssertTrue(text.hasPrefix("{\n \"v\": 1,\n \"id\": \"\(Self.m1)\",\n \"title\": \"Build done\""), text)
+        _ = try await copy.mark(Self.m1, .unarchive, write: write)
+        XCTAssertTrue(msg(folder)!["archived_at"] is NSNull)
+        let list = copy.list(InboxCopy.Listing { _ in nil })
+        XCTAssertEqual(list["unread"] as? Int, 1)
+    }
+
+    func testRanges() throws {
+        let r = { (h: String?) in try InboxCopy.byteRange(h, size: 100) }
+        XCTAssertNil(try r(nil))
+        XCTAssertEqual(try r("bytes=0-1").map { [$0.0, $0.1] }, [0, 1])
+        XCTAssertEqual(try r("bytes=10-").map { [$0.0, $0.1] }, [10, 99])
+        XCTAssertEqual(try r("bytes=90-500").map { [$0.0, $0.1] }, [90, 99])
+        XCTAssertEqual(try r("bytes=-30").map { [$0.0, $0.1] }, [70, 99])
+        XCTAssertEqual(try r("bytes=-500").map { [$0.0, $0.1] }, [0, 99])
+        XCTAssertNil(try r("bytes=0-1,5-9"))
+        XCTAssertNil(try r("items=0-1"))
+        for bad in ["bytes=100-", "bytes=5-2", "bytes=-0"] { XCTAssertThrowsError(try r(bad), bad) }
+    }
+
+    func testWhatTheRuleTakes() {
+        let rule = InboxRule()
+        XCTAssertTrue(rule.accept("\(Self.m1)/message.json"))
+        XCTAssertTrue(rule.accept("\(Self.m1)/shot.png"))
+        XCTAssertFalse(rule.accept("\(Self.m1)/history/1.json"))
+        XCTAssertFalse(rule.accept("\(Self.m1)/.tmp"))
+        XCTAssertFalse(rule.accept("archive/\(Self.m1)/message.json"))
+        XCTAssertFalse(rule.accept("20261202-120000-AAAA/message.json"))
+        XCTAssertTrue(rule.keepsBase("\(Self.m1)/message.json"))
+        XCTAssertFalse(rule.keepsBase("\(Self.m1)/shot.png"))
+    }
+
+    // MARK: Through the Hub
+
+    func sync(_ folder: HubFolder, _ hub: TestHub) async throws -> HubReport {
+        var client = hub.client
+        let info = try await client.info()
+        client.server = info.server
+        let newest = try await client.collections()
+        return try await HubSync(hub: client, rule: InboxRule(), folder: folder)
+            .run(server: info.server!, newest: newest["inbox"])
+    }
+
+    func names(_ folder: HubFolder, _ id: String = m1) -> [String]? {
+        try? FileManager.default.contentsOfDirectory(atPath: folder.files("inbox").appendingPathComponent(id).path).sorted()
+    }
+
+    func two() async throws -> (HubFolder, HubFolder, TestHub) {
+        let hub = try TestHub()
+        let a = tempFolder("laptop"), b = tempFolder("iPhone")
+        try put(a, files: ["shot.png": "PNG"])
+        _ = try await sync(a, hub)
+        _ = try await sync(b, hub)
+        return (a, b, hub)
+    }
+
+    func testAMessageAndItsFilesTravelButNotItsHistory() async throws {
+        let hub = try TestHub()
+        let a = tempFolder("laptop"), b = tempFolder("iPhone")
+        try put(a, files: ["shot.png": "PNG"])
+        try a.put("\(Self.m1)/history/1.json", "{}", "inbox")
+        _ = try await sync(a, hub)
+        _ = try await sync(b, hub)
+        XCTAssertEqual(names(b), ["message.json", "shot.png"])
+        XCTAssertEqual(msg(b)?["host"] as? String, "laptop")
+    }
+
+    func testReadHereArchivedThereMeet() async throws {
+        let (a, b, hub) = try await two()
+        let write = { (f: HubFolder) -> InboxCopy.Write in { p, d in try HubFolder.write(f.file("inbox", p), d) } }
+        _ = try await InboxCopy(root: a.files("inbox")).mark(Self.m1, .archive, write: write(a))
+        _ = try await InboxCopy(root: b.files("inbox")).mark(Self.m1, .read, write: write(b))
+        _ = try await sync(a, hub)
+        let rep = try await sync(b, hub)
+        XCTAssertEqual(rep.merged, ["\(Self.m1)/message.json"])
+        _ = try await sync(a, hub)
+        for f in [a, b] {
+            XCTAssertNotNil(msg(f)?["read"] as? String)
+            XCTAssertNotNil(msg(f)?["archived_at"] as? String)
+        }
+        XCTAssertEqual(a.text("\(Self.m1)/message.json", "inbox"), b.text("\(Self.m1)/message.json", "inbox"))
+    }
+
+    func testAnUpdateIsNewsAgainOnBoth() async throws {
+        let (a, b, hub) = try await two()
+        _ = try await InboxCopy(root: b.files("inbox")).mark(Self.m1, .read) { p, d in
+            try HubFolder.write(b.file("inbox", p), d)
+        }
+        _ = try await sync(b, hub)
+        try put(a, Self.m1, Self.message().replacingOccurrences(of: "It built.", with: "Failed after all")
+            .replacingOccurrences(of: "\"updated\": \"2026-12-02T12:00:00+02:00\"",
+                                  with: "\"updated\": \"2026-12-02T14:00:00+02:00\""))
+        _ = try await sync(a, hub)
+        _ = try await sync(b, hub)
+        _ = try await sync(a, hub)
+        for f in [a, b] {
+            XCTAssertEqual(msg(f)?["body"] as? String, "Failed after all")
+            XCTAssertTrue(msg(f)?["read"] is NSNull)
+        }
+    }
+
+    func testAMessageDeletedElsewhereGoesWithItsFolder() async throws {
+        let (a, b, hub) = try await two()
+        try FileManager.default.removeItem(at: a.files("inbox").appendingPathComponent(Self.m1))
+        _ = try await sync(a, hub)
+        let rep = try await sync(b, hub)
+        XCTAssertGreaterThanOrEqual(rep.deletedHere, 1)
+        XCTAssertNil(names(b))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: b.kept("trash", "inbox").path))
+    }
+}
+
+private actor Writes {
+    var paths: [String] = []
+    func add(_ p: String) { paths.append(p) }
+}

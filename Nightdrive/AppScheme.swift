@@ -7,7 +7,8 @@ import WebKit
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
 /// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
-///   are the Notes view's `/api/notes…` (NotesAPI);
+///   are the Notes view's `/api/notes…` (NotesAPI) and the Inbox view's `/api/inbox…` but a button's press and
+///   `?as=m4a` (InboxAPI);
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
 ///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null);
 /// - `GET /app/snapshot/<host>` is the app's own too: that computer's sessions as it last wrote them to the Hub
@@ -58,6 +59,13 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
                 let (status, data, type) = await NotesAPI.answer(method: method, path: path,
                                                                  query: parts.percentEncodedQuery, body: body)
                 self.answer(task, status, body: data, type: type)
+            }
+        } else if InboxAPI.handles(method: method, path: path, query: parts.percentEncodedQuery) {
+            // The Inbox view: from the app's own copy of the inbox (InboxAPI); a button and ?as=m4a go on below
+            let range = task.request.value(forHTTPHeaderField: "Range")
+            Task {
+                let a = await InboxAPI.answer(method: method, path: path, query: parts.percentEncodedQuery, range: range)
+                self.answer(task, a.status, body: a.body, type: a.type, headers: a.headers)
             }
         } else if path.hasPrefix("/api/") {
             guard WebAPI.allows(method: method, path: path) else {
@@ -168,7 +176,8 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         answer(task, status, body: data, type: "application/json")
     }
 
-    private func answer(_ task: any WKURLSchemeTask, _ status: Int, body: Data, type: String) {
+    private func answer(_ task: any WKURLSchemeTask, _ status: Int, body: Data, type: String,
+                        headers extra: [String: String] = [:]) {
         let id = ObjectIdentifier(task)
         Task {
             var fields = await headers()
@@ -177,6 +186,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             fields["Content-Type"] = type
             fields["Content-Length"] = String(body.count)
             fields["Cache-Control"] = "no-cache"
+            fields.merge(extra) { _, new in new }      // a file's range (InboxAPI)
             guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
                                                  headerFields: fields) else { return }
             task.didReceive(response)
