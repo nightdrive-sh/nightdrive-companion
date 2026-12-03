@@ -23,8 +23,9 @@ enum InboxAPI {
         return path.dropFirst("/api/inbox".count).split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
     }
 
+    /// The query's fields, a + as a space as the form encoding has it: the page's URLSearchParams writes ?q=a+b
     private static func items(_ query: String?) -> [URLQueryItem] {
-        query.flatMap { URLComponents(string: "?\($0)")?.queryItems } ?? []
+        query.flatMap { URLComponents(string: "?" + $0.replacingOccurrences(of: "+", with: "%20"))?.queryItems } ?? []
     }
 
     static func handles(method: String, path: String, query: String?) -> Bool {

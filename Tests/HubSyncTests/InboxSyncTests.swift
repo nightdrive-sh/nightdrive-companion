@@ -100,7 +100,8 @@ final class InboxSyncTests: XCTestCase {
         XCTAssertEqual(list["total"] as? Int, 2)
         XCTAssertEqual(list["unread"] as? Int, 1)
         XCTAssertEqual(list["source"] as? String, "app")
-        XCTAssertNil(list["archived"])       // the archive and the search are #4262's: the page knows it from this
+        XCTAssertEqual(list["archived"] as? Bool, false)    // the page knows from these the app has the archive
+        XCTAssertEqual(list["query"] as? String, "")
         XCTAssertNil(rows[0]["body"])
         XCTAssertEqual(rows[0]["attachments"] as? Int, 1)
         XCTAssertEqual(rows[0]["actions"] as? Int, 2)
@@ -123,6 +124,60 @@ final class InboxSyncTests: XCTestCase {
             XCTAssertThrowsError(try copy.file(id, name), "\(id)/\(name)")
         }
         XCTAssertThrowsError(try copy.show("20261202-120000-ffff"))
+    }
+
+    /// ?archived=1 and ?q= (#4262): the archive's, every word somewhere, unread the inbox's, a version per list
+    func testTheArchiveAndTheSearch() throws {
+        let folder = tempFolder("iPhone")
+        let archived = "\"archived_at\": \"2026-12-01T10:00:00+02:00\""
+        try put(folder, Self.m1, Self.message(title: "Build done"))
+        let claude = "20261202-110000-cccc"
+        try put(folder, claude, Self.message(claude, title: "Review ready").replacingOccurrences(
+            of: "\"task\": null", with: "\"task\": 4262").replacingOccurrences(
+            of: "\"app\": \"Godot\",\n  \"kind\": \"app\"", with: "\"kind\": \"claude\",\n  \"name\": \"#4262 Inbox "
+                + "search\",\n  \"project\": \"nightdrive-companion\",\n  \"session\": \"abcdef0123456789\""))
+        let old = "20261201-090000-bbbb"
+        try put(folder, old, Self.message(old, title: "Old build").replacingOccurrences(
+            of: "\"archived_at\": null", with: archived))
+        let cmd = "20261130-090000-dddd"
+        try put(folder, cmd, Self.message(cmd, title: "Backup").replacingOccurrences(of: "\"archived_at\": null",
+            with: archived).replacingOccurrences(of: "\"app\": \"Godot\",\n  \"kind\": \"app\"",
+            with: "\"dir\": \"/home/someone/bin\",\n  \"kind\": \"other\""))
+        let copy = InboxCopy(root: folder.files("inbox"))
+        let ids = { (q: [String: String]) -> [String] in
+            (copy.list(InboxCopy.Listing { q[$0] })["messages"] as! [[String: Any]]).map { $0["id"] as! String }
+        }
+
+        let archive = copy.list(InboxCopy.Listing { $0 == "archived" ? "1" : nil })
+        XCTAssertEqual((archive["messages"] as! [[String: Any]]).map { $0["id"] as! String }, [old, cmd])
+        XCTAssertEqual(archive["archived"] as? Bool, true)
+        XCTAssertEqual(archive["total"] as? Int, 2)             // what the list shows
+        XCTAssertEqual(archive["unread"] as? Int, 2)            // the inbox's
+        XCTAssertEqual(ids(["archived": "0"]), [Self.m1, claude])
+
+        XCTAssertEqual(ids(["q": "BUILD"]), [Self.m1])          // case aside, the inbox's only
+        XCTAssertEqual(ids(["q": "build", "archived": "1"]), [old])
+        XCTAssertEqual(ids(["q": "built godot"]), [Self.m1])    // every word: the text and the sender
+        XCTAssertEqual(ids(["q": "built nope"]), [])
+        XCTAssertEqual(ids(["q": "#4262"]), [claude])           // the task number
+        XCTAssertEqual(ids(["q": "inbox search · nightdrive-companion"]), [claude])  // a session's name and project
+        XCTAssertEqual(ids(["q": "~/bin", "archived": "1"]), [cmd])  // a command's folder as the computer's ~
+        let found = copy.list(InboxCopy.Listing { $0 == "q" ? "  godot \t built " : nil })
+        XCTAssertEqual(found["query"] as? String, "godot built")    // spaces folded
+        XCTAssertEqual(found["total"] as? Int, 1)
+        XCTAssertEqual(found["unread"] as? Int, 2)
+
+        // A version per list: the inbox's is the stamp, another's never answers same to it
+        let inbox = copy.list(InboxCopy.Listing { _ in nil })["version"] as! String
+        let av = archive["version"] as! String
+        XCTAssertTrue(av.hasPrefix(inbox + "-"))
+        XCTAssertNotEqual(av, found["version"] as? String)
+        XCTAssertEqual(copy.list(InboxCopy.Listing { ["archived": "1", "since": av][$0] })["same"] as? Bool, true)
+        XCTAssertNil(copy.list(InboxCopy.Listing { $0 == "since" ? av : nil })["same"])
+        // As the computer's lib/inbox.py scoped: zlib.crc32(b"1|") is 0xde37285a
+        XCTAssertEqual(InboxCopy.Listing.crc32(Data("1|".utf8)), 0xde37285a)
+        XCTAssertEqual(InboxCopy.Listing.label(["kind": "claude", "session": "0123456789ab", "account": "work"]),
+                       "Claude 01234567 · work")
     }
 
     func testMarksKeepTheFirstTimeAndNeverUpdated() async throws {

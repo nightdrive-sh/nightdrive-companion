@@ -23,25 +23,6 @@ final class InboxCopy: @unchecked Sendable {
     /// The copy's writes go through the engine, which sends them (HubEngine.write)
     typealias Write = @Sendable (String, Data) async throws -> Void
 
-    /// Which messages a list shows, and what its answer says of it: the inbox's, not archived. The list's query lives
-    /// here alone, so the archive and the search (?archived=1, ?q=, #4262) are added in this one place: their fields
-    /// from the request, shows(), version() and said
-    struct Listing: Sendable {
-        var since: String?
-
-        /// From the request's query (its name → value)
-        init(query: (String) -> String?) {
-            since = query("since").flatMap { $0.isEmpty ? nil : $0 }
-        }
-
-        func shows(_ m: InboxJSON) -> Bool { !m.isSet("archived_at") }
-        /// The version of what this list shows: the copy's stamp (a list of its own scopes it, so a since= from
-        /// another never answers same)
-        func version(_ stamp: String) -> String { stamp }
-        /// What the answer says of the list: nothing yet, so the page shows no archive and searches its own rows
-        var said: [String: Any] { [:] }
-    }
-
     let root: URL
     private let lock = NSLock()
     private var parsed: [String: (stamp: [Double], msg: InboxJSON)] = [:]
@@ -102,16 +83,18 @@ final class InboxCopy: @unchecked Sendable {
         return ka != kb ? ka > kb : (a.string("id") ?? "") > (b.string("id") ?? "")
     }
 
-    /// `{ version, messages, total, unread, source }`, or `{ version, same }` while `since` is still the version.
-    /// total and unread are the inbox's, whatever the list shows
+    /// `{ version, messages, total, unread, archived, query, source }`, or `{ version, same }` while `since` is still
+    /// the version. total counts what the list shows (all of it, past the limit), as `inbox list`; unread is always
+    /// the inbox's, for the sidebar's counts
     func list(_ listing: Listing) -> [String: Any] {
         let files = scan()
         let version = listing.version(Self.stamp(files))
         if let since = listing.since, since == version { return ["version": version, "same": true] }
         let all = files.compactMap(load).sorted(by: Self.newestFirst)
         let inbox = all.filter { !$0.isSet("archived_at") }
-        let rows = all.filter(listing.shows).prefix(Self.limit).map(Self.row)
-        var out: [String: Any] = ["version": version, "messages": Array(rows), "total": inbox.count,
+        let shown = all.filter(listing.shows)
+        let rows = shown.prefix(Self.limit).map(Self.row)
+        var out: [String: Any] = ["version": version, "messages": Array(rows), "total": shown.count,
                                   "unread": inbox.filter { !$0.isSet("read") }.count, "source": "app"]
         out.merge(listing.said) { _, new in new }
         return out
