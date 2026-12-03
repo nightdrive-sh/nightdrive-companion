@@ -24,12 +24,14 @@ WEB_REPO=${NIGHTDRIVE_COMPANION_WEB:-../../dotfiles/config/companion}
 if [ -f "$WEB_REPO/lib/server.py" ]; then
   rsync -a --delete --exclude __pycache__/ "$WEB_REPO/" "$HOST:Projects/nightdrive-companion-web/"
 fi
-# A computer's side of the Hub beside it, for the Tasks test (tools/tasks-sim.sh): Nightdrive's config/hub and its Tasks
-# and Notes' and Files' libraries, in their places (the Hub's rules find them from their own path)
+# A computer's side of the Hub beside it, for the Tasks test (tools/tasks-sim.sh): Nightdrive's config/hub and its Tasks,
+# Notes', Files' and Inbox's libraries, in their places (the Hub's rules find them from their own path)
 DOT_REPO=${NIGHTDRIVE_DOTFILES:-$(dirname "$WEB_REPO")/..}
 if [ -f "$DOT_REPO/config/hub/lib/cli.py" ]; then
   ssh "$HOST" "mkdir -p Projects/nightdrive-computer/config Projects/nightdrive-computer/plugins"
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/hub/" "$HOST:Projects/nightdrive-computer/config/hub/"
+  # Inbox's store and merge, which the Hub's inbox rule imports (config/hub/lib/inbox_rule.py)
+  rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/inbox/" "$HOST:Projects/nightdrive-computer/config/inbox/"
   for p in tasks notes files; do     # the Hub's rules import all three plugins' libraries
     rsync -a --delete --exclude __pycache__/ "$DOT_REPO/plugins/$p/" "$HOST:Projects/nightdrive-computer/plugins/$p/"
   done
