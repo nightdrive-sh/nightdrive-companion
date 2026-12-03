@@ -3,7 +3,9 @@ import WebKit
 
 /// The page's own address in the app, `nightdrive://<computer>/` (Nightdrive #4071, protocol.md › The app's copy):
 /// - its files come from the app's copy (WebCopy), with the computer's own headers (its Content-Security-Policy); the
-///   page's own load waits for the copy to catch up with the computer first (ComputerLink.fresh, bridge 4);
+///   page's own Reload waits for the copy to catch up with the computer first (ComputerLink.fresh, bridge 4), but not
+///   its first load: the app opens on the copy at once and looks at the computer meanwhile (CompanionView), and new
+///   files found then are the page's offer to reload (#4392);
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
 /// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
@@ -23,6 +25,8 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     /// The loads under way, by their task: a stopped one is answered no more (WebKit raises on it)
     private var live: [ObjectIdentifier: WKURLSchemeTask] = [:]
     private var proxies: [ObjectIdentifier: ProxyLoad] = [:]
+    /// The page's first load is still to come: served from the copy as it is, without waiting for the computer
+    private var first = true
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -83,6 +87,9 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             copy(task, SnapshotRule.calendar, "calendar copy",
                  host: String(path.dropFirst(Self.calendarPrefix.count)).removingPercentEncoding ?? "")
         } else {
+            #if DEBUG
+            if path == "/" { DebugStartProbe.mark("asked") }
+            #endif
             let name = path == "/" ? nil : String(path.dropFirst()).removingPercentEncoding
             Task { await self.serve(task, name: name) }
         }
@@ -97,13 +104,20 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     // MARK: The copy
 
     private func serve(_ task: any WKURLSchemeTask, name: String?) async {
-        // The page itself (opened, or its own Reload): the copy brought up to the computer's first (#4214)
+        // The page itself. Its own Reload: the copy brought up to the computer's first (#4214). Its first load: the copy
+        // as it is, at once (#4392). It waited for the computer here too, which was the start's blank screen: ~0.3 s
+        // with the computer on, up to the look's 6 s timeout when it was out of reach (on a tailnet, gone)
         let index = await link.copy.manifest?.index
-        if name == nil || name == index { await link.fresh() }
+        if name == nil || name == index {
+            if first { first = false } else { await link.fresh() }
+        }
         let manifest = await link.copy.manifest
         guard let manifest, let file = await link.copy.file(name ?? manifest.index) else {
             return answer(task, 404, json: ["error": "Not found"])
         }
+        #if DEBUG
+        if name == nil || name == index { DebugStartProbe.mark("index") }
+        #endif
         answer(task, 200, body: file.data, type: file.type)
     }
 

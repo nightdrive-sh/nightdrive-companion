@@ -74,7 +74,8 @@ final class ComputerLink {
         if state == .unknown { await check() }
     }
 
-    /// The page is loading (the app opening it, the page's own Reload): the copy brought up to the computer's first,
+    /// The page is loading again (its own Reload; not its first load, which opens on the copy at once, #4392): the copy
+    /// brought up to the computer's first,
     /// so a reload opens the new files the page offered, not the same old page and the offer again (Nightdrive #4214;
     /// before, the copy caught up only at the start and back in front). A look under way or just made does; with the
     /// computer off, none: the page opens from the copy at once, and its requests look again.

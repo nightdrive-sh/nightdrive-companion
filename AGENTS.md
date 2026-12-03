@@ -8,13 +8,14 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 **Layout**
 - `Nightdrive/`: the app. One file, one thing: `Machine` (a computer's address), `Places` + `Keychain` (the computers,
   the chosen one and the Hub, #4070), `PlacesView` + `HubSection` (their screen), `Reachability`, `CompanionView` (the
-  page and the can't-reach screen), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
+  page and the can't-reach screen), `StartCover` (the launch screen's picture over the page until its first frame,
+  #4392), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
   `MicrophonePermission` (answers the page's microphone request, so it never asks), `ComputerLink` (whether the
   computer answers, when it was last seen), `AppScheme` + `ProxyLoad` (the page's own address `nightdrive://<host>-<port>/`:
   its files from the copy, `/api/…` on to the computer, #4071), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `PushCenter`
+  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
@@ -70,6 +71,11 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   the UI test taps the page's Desktop card, taps the screen's right half and types a line there. What the tap and the
   keys did is checked in the sandbox (`hyprctl activewindow`, the typed command's file). With no arguments (`- DEVICE`
   for another simulator) only #4396's test runs: Extend's request, the pick kept, an old Nightdrive.
+- `tools/mac.sh tools/start-sim.sh`: #4392's cold start in the simulator, against Companion's demo on, off (refused)
+  and out of reach (SIGSTOP: a computer gone from the tailnet): DebugStartProbe's ms from the process's start to the
+  home's first frame, the screen filmed and its frames at 0.2 s steps in `build/start-*.png`, a flat (blank) one
+  counted; `START_UITEST=1` runs StartUITests after each, `CONFIG=Release` times a release build. It uses a simulator
+  of its own ("Nightdrive start", made the first time) in light mode, where a plain launch screen is white.
 - `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
   (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
   git-ignored). Each upload spends a build number (100 + commit count): commit first.
@@ -80,3 +86,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   (checked in the simulator, 2026-11-19). `navigator.standalone` is false, so the page leaves the left edge to the web
   view's back gesture (`allowsBackForwardNavigationGestures`), which the page's history steps use.
 - Links to other sites open in Safari; the computer's page only stays in the app.
+- The start (#4392): the launch screen (Info.plist's UILaunchScreen: LaunchBackground, LaunchMark) and StartCover are
+  the same picture, so it goes from one to the page with no blank frame. The page's first load is served from the copy
+  at once (AppScheme), not after a look at the computer: that look took up to its 6 s timeout with the computer out of
+  reach, a black screen. ~0.8 s from the process's start to the home in the simulator, ~0.3 s of it WebKit launching
+  the page's web content process (a warm-up web view made earlier didn't shorten it: each view gets its own).

@@ -137,10 +137,12 @@ final class Dictation {
         let now = SFSpeechRecognizer.authorizationStatus()
         guard now == .notDetermined else { return now }
         #if DEBUG
-        // tools/tasks-sim.sh, refresh-sim.sh: no permission's alert over the screenshots (simctl can't grant this one)
+        // tools/tasks-sim.sh, refresh-sim.sh, start-sim.sh: no permission's alert over the screenshots (simctl can't
+        // grant this one)
         if UserDefaults.standard.bool(forKey: "tasksprobe") || UserDefaults.standard.bool(forKey: "notesprobe")
             || UserDefaults.standard.bool(forKey: "inboxprobe")
-            || UserDefaults.standard.bool(forKey: "refreshprobe") { return .denied }
+            || UserDefaults.standard.bool(forKey: "refreshprobe")
+            || UserDefaults.standard.bool(forKey: "startprobe") { return .denied }
         #endif
         return await withCheckedContinuation { done in
             SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) }

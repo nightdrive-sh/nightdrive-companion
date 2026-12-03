@@ -8,6 +8,9 @@ import SwiftUI
 /// parts on the page then dim and say so), and it is brought up to date meanwhile; the first time, once the copy has
 /// come. Only with no copy and no computer is there nothing to show but why. A Nightdrive before #4071 has no copy to
 /// give: its page is opened from the computer, as before.
+///
+/// Until the page has drawn its first frame, StartCover shows the launch screen's picture over it (#4392): the start
+/// goes from the launch screen to the page with no blank frame, and a spinner shows only when it is slow.
 struct CompanionView: View {
     let machine: URL
     let change: () -> Void
@@ -22,6 +25,8 @@ struct CompanionView: View {
     @State private var attempt = 0
     @State private var remote = RemoteMicrophone()
     @State private var desktop = false
+    /// The page has drawn its first frame: the start's cover is gone
+    @State private var shown = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -29,12 +34,17 @@ struct CompanionView: View {
             if let start, let scheme {
                 CompanionWebView(start: start, machine: machine, scheme: scheme, attempt: attempt, remote: remote,
                                  failed: { failure = $0 }, settings: change, desktop: { desktop = true },
-                                 opening: opening, opened: opened)
+                                 opening: opening, opened: opened, painted: pageShown)
                     .ignoresSafeArea()
                     .id(start)
-            } else {
-                Palette.background.ignoresSafeArea()
             }
+            if !shown && failure == nil {
+                StartCover()
+                    .transition(.opacity)
+            }
+            #if DEBUG
+            if DebugStartProbe.on { DebugStartLabel() }
+            #endif
             if remote.listening {
                 MicrophoneBanner(host: machine.host?.split(separator: ".").first.map(String.init) ?? "the computer")
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -44,12 +54,14 @@ struct CompanionView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: remote.listening)
+        .animation(.easeOut(duration: 0.15), value: shown)
         // The computer's screen, over the page (#4363)
         .fullScreenCover(isPresented: $desktop) {
             DesktopView(machine: machine, close: { desktop = false })
         }
         .task(id: machine) {
             #if DEBUG
+            DebugStartProbe.mark("shell")
             // tools/desktop-sim.sh can open it at the start, without the page (-desktop YES)
             if UserDefaults.standard.bool(forKey: "desktop") { desktop = true }
             #endif
@@ -69,6 +81,7 @@ struct CompanionView: View {
         scheme = AppScheme(link: link)
         start = nil
         failure = nil
+        shown = false
         if await link.copy.hasCopy {
             start = Machine.appURL(machine)
             await link.check()
@@ -81,6 +94,14 @@ struct CompanionView: View {
         case .off(let why): failure = why
         case .unknown: break
         }
+    }
+
+    private func pageShown() {
+        guard !shown else { return }
+        shown = true
+        #if DEBUG
+        DebugStartProbe.mark("shown")
+        #endif
     }
 
     private func retry() {

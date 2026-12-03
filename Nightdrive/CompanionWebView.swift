@@ -18,6 +18,8 @@ struct CompanionWebView: UIViewRepresentable {
     /// A tapped notification's task or session (PushCenter): its event fired in the page once it has loaded
     let opening: PushOpening?
     let opened: (UUID) -> Void
+    /// The page's first frame is on screen: the start's cover goes (StartCover, #4392)
+    var painted: () -> Void = {}
 
     @MainActor
     final class Coordinator {
@@ -30,7 +32,19 @@ struct CompanionWebView: UIViewRepresentable {
         var loaded = false
         var opening: PushOpening?
         var opened: (UUID) -> Void = { _ in }
+        var painted: () -> Void = {}
         private var done: UUID?
+        private var drawn = false
+
+        /// The page's first frame: two animation frames after its first load finished (its modules have drawn the home
+        /// by then, from the copy and the page's kept state), or a moment after it in any case
+        func firstFrame() {
+            guard !drawn, let web else { return }
+            drawn = true
+            web.callAsyncJavaScript("await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))",
+                                    arguments: [:], in: nil, in: .page) { [weak self] _ in self?.painted() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.painted() }
+        }
 
         /// The opening's event, once: now if the page is there, else when it has loaded
         func open() {
@@ -49,6 +63,7 @@ struct CompanionWebView: UIViewRepresentable {
             navigation.finished = { [weak self] in
                 self?.loaded = true
                 self?.open()
+                self?.firstFrame()
             }
         }
     }
@@ -69,6 +84,7 @@ struct CompanionWebView: UIViewRepresentable {
         context.coordinator.speech.install(in: config)
         #if DEBUG
         DebugProbe.install(in: config)
+        DebugStartProbe.install(in: config)
         #endif
 
         let web = WKWebView(frame: .zero, configuration: config)
@@ -85,7 +101,9 @@ struct CompanionWebView: UIViewRepresentable {
         web.allowsBackForwardNavigationGestures = true
         #if DEBUG
         web.isInspectable = true    // Safari › Develop on the Mac
+        DebugStartProbe.mark("load")
         #endif
+        context.coordinator.painted = painted
         web.load(URLRequest(url: start))
         context.coordinator.web = web
         return web
@@ -101,6 +119,7 @@ struct CompanionWebView: UIViewRepresentable {
             web.load(URLRequest(url: start))
         }
         context.coordinator.opened = opened
+        context.coordinator.painted = painted
         context.coordinator.opening = opening
         context.coordinator.open()
     }

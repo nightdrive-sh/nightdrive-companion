@@ -14,6 +14,9 @@ struct NightdriveApp: App {
     private let push = PushCenter.shared
 
     init() {
+        #if DEBUG
+        DebugStartProbe.mark("main")
+        #endif
         HubService.registerBackground()
         PushCenter.shared.start()
     }

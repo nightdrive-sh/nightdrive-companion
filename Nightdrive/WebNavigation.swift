@@ -25,6 +25,9 @@ final class WebNavigation: NSObject, WKNavigationDelegate {
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
+        #if DEBUG
+        DebugStartProbe.mark("policy")
+        #endif
         let url = navigationAction.request.url
         let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
         if !mainFrame || Machine.isSameOrigin(url, as: machine) || url?.scheme == "about" {
