@@ -76,9 +76,15 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   home's first frame, the screen filmed and its frames at 0.2 s steps in `build/start-*.png`, a flat (blank) one
   counted; `START_UITEST=1` runs StartUITests after each, `CONFIG=Release` times a release build. It uses a simulator
   of its own ("Nightdrive start", made the first time) in light mode, where a plain launch screen is white.
-- `tools/mac.sh ./build.sh`: TestFlight, Ferry's way: an unsigned archive, signed on export with Xcode's Apple account
-  (`-allowProvisioningUpdates`), uploaded with the team's App Store Connect API key (ids in the Mac copy's `.env`,
-  git-ignored). Each upload spends a build number (100 + commit count): commit first.
+- `tools/mac.sh ./build.sh`: TestFlight: an unsigned archive, signed on export and uploaded with the team's App Store
+  Connect API key (ids in the Mac copy's `.env`, git-ignored), with no Apple account in Xcode and the login keychain
+  locked (#4405). `tools/signing-check.sh` runs first and fails in one line when the key or the signing is missing.
+  The key can't use the team's cloud-managed certificate (an Admin key could), so the signing is manual: an Apple
+  Distribution certificate of the Mac's own in `~/Library/Keychains/team-distribution.keychain-db` (made once by
+  `tools/mac.sh tools/signing-setup.sh`, its password in `~/.appstoreconnect/signing.env`; Ferry's build.sh uses it
+  too) and App Store profiles "<bundle> App Store (API)" that `tools/profiles.py` keeps for it (`tools/asc.py`: one
+  API call). `--export-only` signs the ipa without uploading. Each upload spends a build number (100 + commit count):
+  commit first. (build.sh needs a real `.git` on the Mac: from a task's worktree, mac.sh copies only its `.git` file.)
 - No signing keys, API keys, ssh addresses or tailnet names in the repo.
 
 **Behaviour worth knowing**
