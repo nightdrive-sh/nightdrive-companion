@@ -33,7 +33,26 @@ final class SnapshotSyncTests: XCTestCase {
         XCTAssertEqual(report.sent, 0)
     }
 
+    func testTheCalendarsCopyReachesTheCopyAndIsAnswered() async throws {
+        // Nightdrive #4285: companion/<host>/calendar.json, what /app/calendar/<host> answers; 404 (nil) without one
+        let hub = try TestHub()
+        defer { hub.stop() }
+        let folder = tempFolder("iPhone")
+        XCTAssertNil(SnapshotRule.copy(in: folder, host: "desk", file: SnapshotRule.calendar))
+        let body = ##"{"format":1,"host":"desk","at":1796199610366,"installed":true,"from":"2026-12-03","to":"2026-12-05","events":[{"title":"Stand-up","start":"2026-12-03T09:00","end":"2026-12-03T09:15","all_day":false,"location":"","calendar_name":"Work","color":"#4C8BF5","meeting":null}]}"##
+        _ = try await hub.put("desk/calendar.json", body, base: 0, collection: "companion")
+        let report = try await sync(folder, hub)
+        XCTAssertEqual(report.sent, 0)
+        let got = try XCTUnwrap(SnapshotRule.copy(in: folder, host: "desk", file: SnapshotRule.calendar))
+        XCTAssertEqual(String(data: got, encoding: .utf8), body)
+        XCTAssertNil(SnapshotRule.copy(in: folder, host: "laptop", file: SnapshotRule.calendar))
+        XCTAssertNil(SnapshotRule.copy(in: folder, host: "desk", file: SnapshotRule.file))   // no sessions written
+        XCTAssertNil(SnapshotRule.copy(in: folder, host: "..", file: SnapshotRule.calendar))
+        XCTAssertNil(SnapshotRule.copy(in: folder, host: "desk", file: "other.txt"))
+    }
+
     func testHostNames() {
+        XCTAssertEqual(SnapshotRule.path(host: "desk", file: SnapshotRule.calendar), "desk/calendar.json")
         XCTAssertEqual(SnapshotRule.path(host: "desk"), "desk/sessions.json")
         XCTAssertEqual(SnapshotRule.path(host: "jari-mbp.local"), "jari-mbp.local/sessions.json")
         for bad in ["", "..", "../tasks", "a/b", ".hidden", String(repeating: "x", count: 65)] {

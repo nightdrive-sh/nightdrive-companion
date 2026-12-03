@@ -12,7 +12,9 @@ import WebKit
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
 ///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null);
 /// - `GET /app/snapshot/<host>` is the app's own too: that computer's sessions as it last wrote them to the Hub
-///   (SnapshotRule), from the app's copy, for the page to show read only while the computer is off; 404 when none.
+///   (SnapshotRule), from the app's copy, for the page to show read only while the computer is off; 404 when none;
+/// - `GET /app/calendar/<host>` the same for its calendar's copy, today's and tomorrow's events (#4285), for the
+///   home's Today tile.
 @MainActor
 final class AppScheme: NSObject, WKURLSchemeHandler {
     nonisolated static let scheme = "nightdrive"
@@ -75,7 +77,11 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         } else if path == "/app/info" {
             Task { await self.info(task) }
         } else if method == "GET", path.hasPrefix(Self.snapshotPrefix) {
-            snapshot(task, host: String(path.dropFirst(Self.snapshotPrefix.count)).removingPercentEncoding ?? "")
+            copy(task, SnapshotRule.file, "snapshot",
+                 host: String(path.dropFirst(Self.snapshotPrefix.count)).removingPercentEncoding ?? "")
+        } else if method == "GET", path.hasPrefix(Self.calendarPrefix) {
+            copy(task, SnapshotRule.calendar, "calendar copy",
+                 host: String(path.dropFirst(Self.calendarPrefix.count)).removingPercentEncoding ?? "")
         } else {
             let name = path == "/" ? nil : String(path.dropFirst()).removingPercentEncoding
             Task { await self.serve(task, name: name) }
@@ -107,14 +113,14 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         answer(task, 200, json: ["web": web as Any, "host": link.name, "seen": seen as Any])
     }
 
-    // MARK: The snapshot
+    // MARK: The snapshot and the calendar's copy
 
     private static let snapshotPrefix = "/app/snapshot/"
+    private static let calendarPrefix = "/app/calendar/"
 
-    private func snapshot(_ task: any WKURLSchemeTask, host: String) {
-        guard let path = SnapshotRule.path(host: host),
-              let data = HubFolder.read(HubService.shared.engine.folder.file(SnapshotRule.collection, path)) else {
-            return answer(task, 404, json: ["error": "No snapshot of \(host)"])
+    private func copy(_ task: any WKURLSchemeTask, _ file: String, _ what: String, host: String) {
+        guard let data = SnapshotRule.copy(in: HubService.shared.engine.folder, host: host, file: file) else {
+            return answer(task, 404, json: ["error": "No \(what) of \(host)"])
         }
         answer(task, 200, body: data, type: "application/json")
     }
