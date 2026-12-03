@@ -35,7 +35,16 @@ struct HubSection: View {
                 if let why = hub.status.problem, hub.status.reach != .reachable || reach != .yes {
                     Text(why).font(.inter(TypeSize.small)).foregroundStyle(.secondary)
                 }
-                Button("Sync now") { hub.syncNow() }
+                if hub.status.syncing {
+                    // A sync runs: Sync now would only queue another (Nightdrive #4380)
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Syncing…").foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Button("Sync now") { hub.syncNow() }
+                }
             }
         } header: {
             Text("Hub").font(.inter(TypeSize.small, .semibold))
@@ -55,11 +64,15 @@ struct HubSection: View {
     private var syncLine: String {
         let s = hub.status
         var parts: [String] = []
-        switch s.reach {
-        case .unreachable: parts.append("Can't reach it")
-        case .unknown: parts.append("Not yet")
-        default:
-            if let t = s.lastSync { parts.append("Synced \(t.formatted(date: .omitted, time: .shortened))") }
+        if s.syncing {
+            parts.append(s.total > 0 ? "Syncing… \(s.done)/\(s.total)" : "Syncing…")
+        } else {
+            switch s.reach {
+            case .unreachable: parts.append("Can't reach it")
+            case .unknown: parts.append("Not yet")
+            default:
+                if let t = s.lastSync { parts.append("Synced \(t.formatted(date: .omitted, time: .shortened))") }
+            }
         }
         if s.pending > 0 { parts.append("\(s.pending) change\(s.pending == 1 ? "" : "s") waiting") }
         return parts.isEmpty ? "–" : parts.joined(separator: " · ")

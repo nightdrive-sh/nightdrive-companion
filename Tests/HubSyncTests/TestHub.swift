@@ -65,8 +65,17 @@ final class TestHub {
         port = got
     }
 
+    /// The Hub's process, for pause() and resume() from a sync's own thread (a @Sendable closure can't hold self)
+    var pid: pid_t? { process?.processIdentifier }
+
+    /// The Hub still there but no longer answering, as over a phone's VPN gone dark: a connection is taken, a request
+    /// never answered (SIGSTOP)
+    static func pause(_ pid: pid_t) { kill(pid, SIGSTOP) }
+    static func resume(_ pid: pid_t) { kill(pid, SIGCONT) }
+
     func stop() {
         guard let p = process else { return }
+        kill(p.processIdentifier, SIGCONT)      // a paused Hub takes no SIGTERM
         p.terminate()
         if exited?.wait(timeout: .now() + 5) == .timedOut, p.isRunning {
             kill(p.processIdentifier, SIGKILL)

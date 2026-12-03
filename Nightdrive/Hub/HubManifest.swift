@@ -102,6 +102,18 @@ struct HubManifest: Codable, Sendable {
         let gone = live.keys.filter { local[$0] == nil }.sorted()
         return (changed, gone)
     }
+
+    /// How many changes made here wait for the Hub, as the status says it: pending's, but a file this device has as it
+    /// was agreed before a fresh start isn't one. The fresh sync agrees on it again (or fetches the Hub's newer one)
+    /// without it being an edit, and until that sync is through `files` is empty, which made every file of the copy a
+    /// change waiting (Nightdrive #4380).
+    func waiting(_ local: [String: String]) -> Int {
+        let changed = local.filter { path, h in
+            if let e = files[path] { return e.h != h }
+            return before?[path]?.h != h
+        }
+        return changed.count + live.keys.filter { local[$0] == nil }.count
+    }
 }
 
 /// A fresh start's choice between two different contents of one file (Nightdrive's config/hub/lib/fresh.py).

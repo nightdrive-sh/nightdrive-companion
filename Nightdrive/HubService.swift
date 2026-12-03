@@ -21,7 +21,8 @@ final class HubService {
     private(set) var status = HubStatus()
     let engine: HubEngine
     private var live: Task<Void, Never>?
-    /// The network coming back (or changing) is a sync at once, not at the end of the retry's pause (up to a minute)
+    /// The network coming back (or changing) is a sync at once, not at the end of the retry's pause (up to a minute),
+    /// and a sync running when it goes or changes stops instead of waiting out its requests (HubEngine.networkChanged)
     private let path = NWPathMonitor()
 
     private init() {
@@ -35,7 +36,10 @@ final class HubService {
         }
         let engine = engine
         path.pathUpdateHandler = { p in
-            if p.status == .satisfied { Task { await engine.kick() } }
+            // Its interfaces too: Tailscale's tunnel coming back, or Wi-Fi giving way to cellular, keeps .satisfied
+            let line = "\(p.status) " + p.availableInterfaces.map(\.name).joined(separator: ",")
+            let available = p.status == .satisfied
+            Task { await engine.networkChanged(available: available, signature: line) }
         }
         path.start(queue: DispatchQueue(label: "hub.path"))
     }
@@ -49,8 +53,16 @@ final class HubService {
         Task { await engine.setURL(url) }
     }
 
+    /// A sync now: the live loop's wait cut short, or a sync of its own when the loop isn't running. Places shows it
+    /// running (status.syncing) and doesn't offer this meanwhile
     func syncNow() {
-        Task { await engine.kick() }
+        status.syncing = true       // at once, before the engine's first word: the button turns into the spinner
+        let engine = engine
+        if live == nil {
+            Task { await engine.sync() }
+        } else {
+            Task { await engine.kick() }
+        }
     }
 
     // MARK: When it runs

@@ -9,6 +9,8 @@ struct HubStatus: Sendable, Equatable {
     var pending = 0                 // changes made here that wait for the Hub (the outgoing queue)
     var server: String?
     var reports: [HubReport] = []   // the last sync's, one a collection
+    var syncing = false             // a sync runs now
+    var done = 0, total = 0         // how far it is (HubProgress): files looked at of those found so far
 }
 
 /// The app's Hub sync, independent of any view: one at a time, from the copy in `folder` to the Hub at `url` and back
@@ -24,6 +26,8 @@ struct HubStatus: Sendable, Equatable {
 actor HubEngine {
     static let wait = 50                                        // the Hub's most is 55
     static let retry: [UInt64] = [2, 5, 15, 30, 60]             // seconds
+    /// How often a running sync's progress goes to the status
+    static let progressEvery: UInt64 = 300_000_000              // nanoseconds
 
     let folder: HubFolder
     let rules: [any HubRule]
@@ -31,15 +35,21 @@ actor HubEngine {
     private(set) var status = HubStatus()
     private let publish: @Sendable (HubStatus) -> Void
     private let session = HubClient.makeSession()
+    private let timeout: TimeInterval
+    /// The tests' handle on a sync half way, given each sync's steps done so far (HubProgress)
+    private let observe: (@Sendable (Int) -> Void)?
 
     private var running: Task<HubStatus, Never>?
     private var again = false
     private var idle: Task<Bool, Never>?        // the live loop's wait or pause, which a change here cuts short
 
-    init(folder: HubFolder, rules: [any HubRule], url: URL?, publish: @escaping @Sendable (HubStatus) -> Void) {
+    init(folder: HubFolder, rules: [any HubRule], url: URL?, timeout: TimeInterval = HubClient.timeout,
+         observe: (@Sendable (Int) -> Void)? = nil, publish: @escaping @Sendable (HubStatus) -> Void) {
         self.folder = folder
         self.rules = rules
         self.url = url
+        self.timeout = timeout
+        self.observe = observe
         self.publish = publish
         status.reach = url == nil ? .noHub : .unknown
     }
@@ -49,6 +59,7 @@ actor HubEngine {
         // Another Hub is another server id: each collection's manifest starts fresh with it (HubManifest.start)
         self.url = url
         status = HubStatus(reach: url == nil ? .noHub : .unknown, pending: pendingCount())
+        status.syncing = running != nil
         publish(status)
         kick()
     }
@@ -103,6 +114,7 @@ actor HubEngine {
     private func syncLoop() async -> HubStatus {
         repeat {
             again = false
+            interrupted = nil
             await syncOnce()
         } while again && !Task.isCancelled
         running = nil
@@ -115,15 +127,26 @@ actor HubEngine {
             publish(status)
             return
         }
-        var client = HubClient(base: url, session: session)
+        var client = HubClient(base: url, session: session, timeout: timeout)
         var reports: [HubReport] = []
+        // Said at once, and how far it is a few times a second: a first sync of thousands of files takes minutes
+        let progress = HubProgress(observe: observe)
+        status.syncing = true
+        status.done = 0
+        status.total = 0
+        publish(status)
+        let ticker = Task { await self.tick(progress) }
+        defer { ticker.cancel() }
         do {
             let info = try await client.info()
             client.server = info.server
-            let newest = try await client.collections()
+            let list = try await client.collectionList()
+            let newest = Dictionary(list.map { ($0.name, $0.version) }, uniquingKeysWith: max)
+            let files = Dictionary(list.compactMap { c in c.files.map { (c.name, $0) } }, uniquingKeysWith: max)
             for rule in rules {
-                let s = HubSync(hub: client, rule: rule, folder: folder)
-                reports.append(try await s.run(server: info.server ?? "", newest: newest[rule.name]))
+                let s = HubSync(hub: client, rule: rule, folder: folder, progress: progress)
+                reports.append(try await s.run(server: info.server ?? "", newest: newest[rule.name],
+                                               files: files[rule.name]))
             }
             status.reach = .reachable
             status.server = info.server
@@ -134,13 +157,57 @@ actor HubEngine {
             status.reach = .unreachable
             status.problem = why
         } catch is CancellationError {
-            // The app went to the background mid-sync: the next one goes on from the manifest
+            // The network went or changed mid-sync (networkChanged): out of reach until the next try says otherwise.
+            // Else the app went to the background: the next one goes on from the manifest
+            if let interrupted {
+                status.reach = .unreachable
+                status.problem = interrupted
+            }
         } catch {
             status.reach = .reachable
             status.problem = Self.describe(error)
         }
+        status.syncing = false
+        let (done, total) = progress.value
+        status.done = done
+        status.total = total
         status.pending = pendingCount()
         publish(status)
+    }
+
+    private func tick(_ progress: HubProgress) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: Self.progressEvery)
+            guard !Task.isCancelled, status.syncing else { return }
+            let (done, total) = progress.value
+            if done != status.done || total != status.total {
+                status.done = done
+                status.total = total
+                publish(status)
+            }
+        }
+    }
+
+    // MARK: The network
+
+    private var network: String?
+    private var interrupted: String?
+
+    /// The device's network as NWPathMonitor last told it (HubService), as a line that differs when the path does
+    /// (`signature`: its status and interfaces). A sync running when it goes or changes (Wi-Fi to cellular, the VPN
+    /// up again) has its requests on a path that may never answer, each waiting out its timeout, so it stops now: no
+    /// network is "Can't reach it" at once, and the live loop syncs again over the new path. The first report is only
+    /// where things stand.
+    func networkChanged(available: Bool, signature: String) {
+        guard signature != network else { return }
+        let first = network == nil
+        network = signature
+        if first { return }
+        if let running {
+            interrupted = available ? "The network changed during the sync" : "No network"
+            running.cancel()
+        }
+        kick()
     }
 
     static func describe(_ error: Error) -> String {
@@ -206,7 +273,7 @@ actor HubEngine {
     /// then the sync finds out why)
     private func listen() async -> Bool {
         guard let url else { return false }
-        let client = HubClient(base: url, server: status.server, session: session)
+        let client = HubClient(base: url, server: status.server, session: session, timeout: timeout)
         let asks = rules.map { rule in (rule, HubManifest.load(folder, rule.name)) }
         return await withTaskGroup(of: Bool.self) { group in
             for (rule, man) in asks {

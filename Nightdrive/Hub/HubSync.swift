@@ -36,23 +36,31 @@ struct HubReport: Sendable, Equatable {
 actor HubSync {
     /// Deletions made here past this many, and past half the files, are held back (a guard, not a rule for daily use)
     static let deleteGuard = 20
+    /// The manifest is saved page by page, and within a page after this many files (or `saveAfter` seconds): a first sync
+    /// fetches a page of up to 1000 files, and the files written before an app that was stopped half way (iOS ends a
+    /// suspended app as it likes) counted as changes made here until a sync went past them again (Nightdrive #4380)
+    static let saveEvery = 50
+    static let saveAfter: TimeInterval = 2
 
     let hub: HubClient
     let rule: any HubRule
     let folder: HubFolder
     let allowDeletes: Bool
+    let progress: HubProgress?
     private var man: HubManifest
+    private var unsaved = 0, savedAt = Date()
     private let bases: HubBases
     private(set) var report: HubReport
     private var pulled: [String] = []
     private var madeThere: [String] = []        // of those, the ones new to this device: where a rename elsewhere went
     private var madeHereNow: [String]?          // paths new here since the last sync: where a rename here went
 
-    init(hub: HubClient, rule: any HubRule, folder: HubFolder, allowDeletes: Bool = false) {
+    init(hub: HubClient, rule: any HubRule, folder: HubFolder, allowDeletes: Bool = false, progress: HubProgress? = nil) {
         self.hub = hub
         self.rule = rule
         self.folder = folder
         self.allowDeletes = allowDeletes
+        self.progress = progress
         man = HubManifest.load(folder, rule.name)
         bases = HubBases(folder, rule.name, wanted: { [rule] in rule.keepsBase($0) })
         report = HubReport(collection: rule.name)
@@ -122,14 +130,39 @@ actor HubSync {
 
     // MARK: From the Hub
 
-    private func pull() async throws {
+    /// `estimate`: how many changes a first (or fresh) pull is likely to find, the Hub's count of live files, so the
+    /// progress's total is about right from the first page on rather than growing by a page at a time
+    private func pull(estimate: Int) async throws {
+        var seen = 0, planned = 0
         while true {
             let page = try await hub.changes(name, since: man.cursor)
-            for c in page.changes { try await pullOne(c) }
+            seen += page.changes.count
+            let want = page.more == true ? max(seen, estimate) : seen
+            progress?.plan(want - planned)
+            planned = want
+            for c in page.changes {
+                try await pullOne(c)
+                progress?.step()
+                saveNowAndThen()
+            }
             man.cursor = page.cursor
-            try man.save(folder, name)      // page by page: a long first sync that breaks off goes on from here
+            try save()      // page by page: a long first sync that breaks off goes on from here
             if page.more != true { return }
         }
+    }
+
+    private func save() throws {
+        try man.save(folder, name)
+        unsaved = 0
+        savedAt = Date()
+    }
+
+    /// Within a page: the entries agreed so far without moving the cursor (safe at any point, as a file whose entry is
+    /// already at the change's version is skipped when the page comes again), so what was fetched isn't counted as a
+    /// change made here should the app be stopped before the page's end
+    private func saveNowAndThen() {
+        unsaved += 1
+        if unsaved >= Self.saveEvery || Date().timeIntervalSince(savedAt) >= Self.saveAfter { try? save() }
     }
 
     private func pullOne(_ c: HubChange) async throws {
@@ -201,19 +234,24 @@ actor HubSync {
         if madeHereNow == nil { madeHereNow = local.keys.filter { man.entry($0)?.h == nil }.sorted() }
         bases.fill(man, local) { read($0) }
         let (changed, gone) = man.pending(local)
+        let many = gone.count > Self.deleteGuard && gone.count * 2 > man.live.count
+        progress?.plan(changed.count + (many && !allowDeletes ? 0 : gone.count))
         for path in changed {
+            defer { progress?.step() }
             guard let h = local[path] else { continue }
             for copy in try await pushOne(path, h) {
                 // The other side of a conflict, kept as a file of its own in the collection: send it too
                 if let ch = localHash(copy) { _ = try await pushOne(copy, ch) }
             }
         }
-        let many = gone.count > Self.deleteGuard && gone.count * 2 > man.live.count
         if many && !allowDeletes {
             report.heldDeletes = gone.count
             return
         }
-        for path in gone { try await deleteOne(path) }
+        for path in gone {
+            try await deleteOne(path)
+            progress?.step()
+        }
     }
 
     /// Sends one file; returns the paths of any copies a conflict made in the collection
@@ -294,8 +332,10 @@ actor HubSync {
 
     /// `newest` is the Hub's newest version in the collection: one older than a version this device has seen means
     /// the Hub went back (put back from a copy), and it starts fresh
-    func run(server: String, newest: Int?) async throws -> HubReport {
+    /// `files`: the Hub's count of the collection's live files, for the progress of a first or fresh sync
+    func run(server: String, newest: Int?, files: Int? = nil) async throws -> HubReport {
         report.fresh = man.start(server: server, newest: newest)
+        let estimate = man.cursor == 0 ? files ?? 0 : 0
         let live = man.live.isEmpty ? (man.before ?? [:]).compactMapValues(\.h) : man.live
         if !live.isEmpty && !FileManager.default.fileExists(atPath: folder.files(name).path) {
             // The copy's folder is gone while this device has synced files in it: its deletions aren't sent and
@@ -305,7 +345,7 @@ actor HubSync {
             return report
         }
         do {
-            try await pull()
+            try await pull(estimate: estimate)
             if !pulled.isEmpty { report.adjusted = rule.afterPull(pulled, in: folder) }
             try await push()
             man.finish()
@@ -317,11 +357,9 @@ actor HubSync {
         return report
     }
 
-    /// (changed or new here, deleted here) counts without the Hub: the queue of what waits to be sent
+    /// The changes made here that wait for the Hub, counted without it, for the status (HubManifest.waiting)
     static func pending(_ rule: any HubRule, in folder: HubFolder) -> Int {
         let man = HubManifest.load(folder, rule.name)
-        let local = HubFolder.scan(folder.files(rule.name), accept: rule.accept)
-        let p = man.pending(local)
-        return p.changed.count + p.gone.count
+        return man.waiting(HubFolder.scan(folder.files(rule.name), accept: rule.accept))
     }
 }

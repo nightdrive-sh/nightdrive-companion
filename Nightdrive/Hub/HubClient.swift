@@ -46,6 +46,7 @@ enum HubProblem: Error, Equatable {
 /// come from the Hub, never a cached GET.
 struct HubClient: Sendable {
     static let protocolVersion = 1
+    /// A request's own timeout (URLRequest's: the longest wait for the next bytes), unless the client was given another
     static let timeout: TimeInterval = 30
     /// A proxy's answers while the Hub behind it is down: tailscale serve answers 502 while the Hub is stopped
     static let gatewayDown: Set<Int> = [502, 503, 504]
@@ -54,11 +55,16 @@ struct HubClient: Sendable {
     /// The id every answer must carry; nil until info() has told it
     var server: String?
     let session: URLSession
+    /// Each request's timeout: a Hub that stops answering mid-sync (a phone's VPN gone dark) ends the sync this long
+    /// after, as out of reach. Shorter in the tests
+    var timeout: TimeInterval
 
-    init(base: URL, server: String? = nil, session: URLSession = HubClient.makeSession()) {
+    init(base: URL, server: String? = nil, session: URLSession = HubClient.makeSession(),
+         timeout: TimeInterval = HubClient.timeout) {
         self.base = base
         self.server = server
         self.session = session
+        self.timeout = timeout
     }
 
     static func makeSession() -> URLSession {
@@ -67,6 +73,9 @@ struct HubClient: Sendable {
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.waitsForConnectivity = false     // offline is an answer, not a wait: the copy keeps the change
+        // A backstop for an answer that trickles in and never ends, which the requests' own timeout (the longest
+        // silence) doesn't catch: a file of the copy is at most a few MB (Nightdrive #4380)
+        config.timeoutIntervalForResource = 300
         return URLSession(configuration: config)
     }
 
@@ -74,11 +83,11 @@ struct HubClient: Sendable {
 
     /// (status, answer, body) of `target`, an already encoded path and query under the base (`/v1/info`).
     func request(_ method: String, _ target: String, body: Data? = nil, headers: [String: String] = [:],
-                 timeout: TimeInterval = HubClient.timeout) async throws -> (Int, HTTPURLResponse, Data) {
+                 timeout: TimeInterval? = nil) async throws -> (Int, HTTPURLResponse, Data) {
         var root = base.absoluteString
         while root.hasSuffix("/") { root.removeLast() }
         guard let url = URL(string: root + target) else { throw HubProblem.hub(status: 0, code: "bad_name", message: target) }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout ?? self.timeout)
         req.httpMethod = method
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         if let body {
@@ -108,7 +117,7 @@ struct HubClient: Sendable {
     }
 
     private func json<T: Decodable>(_ type: T.Type, _ method: String, _ target: String,
-                                    timeout: TimeInterval = HubClient.timeout) async throws -> T {
+                                    timeout: TimeInterval? = nil) async throws -> T {
         let (status, _, data) = try await request(method, target, timeout: timeout)
         guard status == 200 else { throw Self.error(status, data) }
         do {
@@ -158,14 +167,21 @@ struct HubClient: Sendable {
         return d
     }
 
+    /// A collection as /v1/collections tells it: its newest version and how many live files it has
+    struct Collection: Decodable, Sendable {
+        let name: String
+        let version: Int
+        let files: Int?
+    }
+
     /// [collection: its newest version] of the collections the Hub has
     func collections() async throws -> [String: Int] {
-        struct Answer: Decodable {
-            struct C: Decodable { let name: String; let version: Int }
-            let collections: [C]
-        }
-        let d = try await json(Answer.self, "GET", "/v1/collections")
-        return Dictionary(d.collections.map { ($0.name, $0.version) }, uniquingKeysWith: max)
+        Dictionary(try await collectionList().map { ($0.name, $0.version) }, uniquingKeysWith: max)
+    }
+
+    func collectionList() async throws -> [Collection] {
+        struct Answer: Decodable { let collections: [Collection] }
+        return try await json(Answer.self, "GET", "/v1/collections").collections
     }
 
     /// One page of changes after `since`. With `wait`, the Hub holds the request until there are some or the time is
@@ -173,7 +189,7 @@ struct HubClient: Sendable {
     func changes(_ collection: String, since: Int, wait: Int = 0) async throws -> HubChangesPage {
         var target = "/v1/c/\(Self.encode(collection))/changes?since=\(since)"
         if wait > 0 { target += "&wait=\(wait)" }
-        return try await json(HubChangesPage.self, "GET", target, timeout: TimeInterval(wait) + 15)
+        return try await json(HubChangesPage.self, "GET", target, timeout: TimeInterval(wait) + min(15, timeout))
     }
 
     /// A file's state with its content; version 0 when the Hub never had it
