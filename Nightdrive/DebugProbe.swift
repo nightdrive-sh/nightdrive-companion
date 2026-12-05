@@ -156,6 +156,7 @@ enum DebugProbe {
         let defaults = UserDefaults.standard
         if DebugNotesProbe.install(in: config, reporter: Reporter()) { return }
         if DebugInboxProbe.install(in: config, reporter: Reporter()) { return }
+        if DebugAskProbe.install(in: config, reporter: Reporter()) { return }
         if defaults.bool(forKey: "snapprobe") {
             config.userContentController.add(Reporter(), name: "probe")
             config.userContentController.addUserScript(

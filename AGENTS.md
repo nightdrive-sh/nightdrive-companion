@@ -12,10 +12,11 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   #4392), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
   `MicrophonePermission` (answers the page's microphone request, so it never asks), `ComputerLink` (whether the
   computer answers, when it was last seen), `AppScheme` + `ProxyLoad` (the page's own address `nightdrive://<host>-<port>/`:
-  its files from the copy, `/api/…` on to the computer, #4071), `Dictation` (native speech
+  its files from the copy, `/api/…` on to the computer, #4071), `HubAskAPI` (Ask Claude's `/api/ask…` to the Hub's
+  Ask Claude while the computer is off, #4422), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `PushCenter`
+  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
@@ -60,6 +61,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   `../nightdrive-companion-web`). The speech-recognition dialog stays over its screenshots (simctl can't grant it).
 - `tools/mac.sh tools/tasks-sim.sh`, `notes-sim.sh`, `inbox-sim.sh`: Tasks, Notes and Inbox through a test Hub with the
   computer's Companion off, against the page in `../nightdrive-companion-web` (dev's, by default).
+- `tools/mac.sh tools/ask-sim.sh`: #4422's done-when: with Companion's demo off, the home's Ask Claude tile lit and a
+  request answered through a stand-in for the Hub's Ask Claude (`tools/hub-ask-demo.py`, `-hubask.url`); dimmed without it.
 - `tools/mac.sh tools/push-sim.sh`: #4360's notification end to end: a test computer (`tools/push-computer.py`:
   Companion's demo with the push endpoints), Ferry's relay code as Companion's relay handing pushes over with simctl,
   and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
@@ -91,6 +94,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - WKWebView has `webkitSpeechRecognition` and grants it without the page asking, once the app has the microphone
   (checked in the simulator, 2026-11-19). `navigator.standalone` is false, so the page leaves the left edge to the web
   view's back gesture (`allowsBackForwardNavigationGestures`), which the page's history steps use.
+- Ask Claude with the computer off (#4422): hub-ask is the Hub's host on port 8471 (`tailscale serve`, Nightdrive's
+  config/hub/ask); the app only passes `/api/ask…` there, and the page (askdata.js) asks its `/api/ask/state` itself.
 - Links to other sites open in Safari; the computer's page only stays in the app.
 - The start (#4392): the launch screen (Info.plist's UILaunchScreen: LaunchBackground, LaunchMark) and StartCover are
   the same picture, so it goes from one to the page with no blank frame. The page's first load is served from the copy

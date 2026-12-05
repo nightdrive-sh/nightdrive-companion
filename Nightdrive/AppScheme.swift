@@ -11,6 +11,8 @@ import WebKit
 /// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
 ///   are the Notes view's `/api/notes…` (NotesAPI) and the Inbox view's `/api/inbox…` but a button's press and
 ///   `?as=m4a` (InboxAPI);
+/// - `/api/ask…`, Ask Claude's, goes to the Hub's Ask Claude instead while the computer is off and a Hub is set
+///   (HubAskAPI, #4422);
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
 ///   state's `web` to offer a reload), the computer's name and when it last answered (epoch ms, or null);
 /// - `GET /app/snapshot/<host>` is the app's own too: that computer's sessions as it last wrote them to the Hub
@@ -147,6 +149,8 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         guard live[id] != nil else { return }
         if case .off = link.state {
             link.recheckIfDue()
+            // Ask Claude while the computer is off: the Hub's (HubAskAPI, #4422)
+            if HubAskAPI.handles(path: path) { return await hubAsk(task, path: path, query: query) }
             return answer(task, 503, json: ["error": "\(link.name) isn't on"])
         }
         var target = URLComponents(url: link.machine, resolvingAgainstBaseURL: false)!
@@ -166,6 +170,17 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         }
         proxies[id] = load
         load.start(request, in: session)
+    }
+
+    private func hubAsk(_ task: any WKURLSchemeTask, path: String, query: String?) async {
+        var headers: [String: String] = [:]
+        for name in WebAPI.requestHeaders {
+            if let value = task.request.value(forHTTPHeaderField: name) { headers[name] = value }
+        }
+        let (status, data, type) = await HubAskAPI.answer(method: task.request.httpMethod ?? "GET", path: path,
+                                                          query: query, body: Self.body(of: task.request),
+                                                          headers: headers)
+        answer(task, status, body: data, type: type)
     }
 
     /// The page's body: WebKit hands a fetch's either as data or as a stream

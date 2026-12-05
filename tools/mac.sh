@@ -41,7 +41,9 @@ if [ -f "$DOT_REPO/config/hub/lib/cli.py" ]; then
   # What the page's Tasks view shares with the desktop (Companion's lib/sharedjs.py, Nightdrive #4198): Tasks' app/ is
   # above; its icons' code points and font
   ssh "$HOST" "mkdir -p Projects/nightdrive-computer/config/quickshell Projects/nightdrive-computer/fonts"
-  rsync -a "$DOT_REPO/config/quickshell/Icons.qml" "$HOST:Projects/nightdrive-computer/config/quickshell/"
+  # and Ask Claude's reading of a conversation, for the page's Ask Claude view (Nightdrive #4397, tools/ask-sim.sh)
+  rsync -a "$DOT_REPO/config/quickshell/Icons.qml" "$DOT_REPO"/config/quickshell/AskClaude*.js \
+    "$HOST:Projects/nightdrive-computer/config/quickshell/"
   rsync -a "$DOT_REPO/fonts/lucide-light.ttf" "$HOST:Projects/nightdrive-computer/fonts/"
 fi
 ssh "$HOST" "cd $REMOTE_DIR && $(printf '%q ' "$@")"
