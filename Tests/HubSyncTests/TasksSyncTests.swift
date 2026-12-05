@@ -167,7 +167,8 @@ final class TasksSyncTests: XCTestCase {
         let got = try await copy.attach(body, write: write)
         XCTAssertEqual(got["name"] as? String, "image.png")
         XCTAssertEqual((got["task"] as? [String: Any])?["uid"] as? String, "a")
-        XCTAssertEqual(try await copy.attach(body, write: write)["name"] as? String, "image 2.png")
+        let second = try await copy.attach(body, write: write)
+        XCTAssertEqual(second["name"] as? String, "image 2.png")
         XCTAssertEqual(HubFolder.read(folder.file("tasks", "home/a.files/image.png")), png)
         XCTAssertNotNil(HubFolder.read(folder.file("tasks", "home/a.files/image 2.png")))
         XCTAssertEqual((copy.read()["tasks"] as! [[String: Any]]).count, 1)       // the folder is no task
@@ -221,7 +222,8 @@ final class TasksSyncTests: XCTestCase {
         s = await engine.sync()
         XCTAssertEqual(s.pending, 0)
         let stem = TasksCopy.fileName(new["uid"] as! String).dropLast(4)
-        XCTAssertEqual(try await hub.get("home/\(stem).files/Picture.png").body, png)
+        let onHub = try await hub.get("home/\(stem).files/Picture.png")
+        XCTAssertEqual(onHub.body, png)
     }
 
     /// Edited on a computer and on the phone before they synced: both edits stay
