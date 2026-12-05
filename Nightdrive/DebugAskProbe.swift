@@ -37,9 +37,10 @@ enum DebugAskProbe {
             }
           })();
           setInterval(() => {
-            const t = tile();
-            say({ off: document.body.classList.contains("machine-off"), hub: document.body.classList.contains("hub-ask"),
-                  tile: t ? (t.classList.contains("needs-computer") ? "dimmed" : "lit") : "none",
+            const t = tile(), off = document.body.classList.contains("machine-off");
+            // dimmed as off.css dims it: a tile that needs the computer, with the computer off
+            say({ off, hub: document.body.classList.contains("hub-ask"),
+                  tile: t ? (off && t.classList.contains("needs-computer") ? "dimmed" : "lit") : "none",
                   line: t?.querySelector(".tile-state")?.textContent || "",
                   view: !!document.querySelector(".askview"),
                   hubLine: document.querySelector(".askview .ask-hub")?.textContent || "",
