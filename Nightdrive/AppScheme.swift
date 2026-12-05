@@ -8,7 +8,7 @@ import WebKit
 ///   files found then are the page's offer to reload (#4392);
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
-/// - `/api/tasks` and `/api/tasks/add|edit`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
+/// - `/api/tasks` and `/api/tasks/add|edit|attach`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
 ///   are the Notes view's `/api/notes…` (NotesAPI) and the Inbox view's `/api/inbox…` but a button's press and
 ///   `?as=m4a` (InboxAPI);
 /// - `/api/ask…`, Ask Claude's, goes to the Hub's Ask Claude instead while the computer is off and a Hub is set

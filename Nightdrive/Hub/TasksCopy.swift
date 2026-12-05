@@ -219,7 +219,8 @@ final class TasksCopy: @unchecked Sendable {
     /// Writes a file of the copy: the app passes its engine's write, which sends it to the Hub as soon as it answers
     typealias Write = @Sendable (_ path: String, _ data: Data) async throws -> Void
 
-    private func path(of uid: String) throws -> String {
+    /// list/file.ics of a task, from the last read (or a new one); TasksCopy+Attach uses it too
+    func path(of uid: String) throws -> String {
         lock.lock()
         let known = paths[uid]
         lock.unlock()

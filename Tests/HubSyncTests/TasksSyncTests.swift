@@ -155,6 +155,32 @@ final class TasksSyncTests: XCTestCase {
         } catch {}
     }
 
+    /// A new task's picture (Nightdrive #4416): into its `.files` folder, a name taken getting " 2", not a picture refused
+    func testAPictureIntoTheTasksFilesFolder() async throws {
+        let folder = tempFolder("iPhone")
+        try folder.put("home/displayname", "Home\n")
+        try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Gate"], uid: "a"))
+        let copy = TasksCopy(root: folder.files("tasks"))
+        let write: TasksCopy.Write = { path, data in try HubFolder.write(folder.file("tasks", path), data) }
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let body: [String: Any] = ["uid": "a", "name": "../.image.png", "data": png.base64EncodedString()]
+        let got = try await copy.attach(body, write: write)
+        XCTAssertEqual(got["name"] as? String, "image.png")
+        XCTAssertEqual((got["task"] as? [String: Any])?["uid"] as? String, "a")
+        XCTAssertEqual(try await copy.attach(body, write: write)["name"] as? String, "image 2.png")
+        XCTAssertEqual(HubFolder.read(folder.file("tasks", "home/a.files/image.png")), png)
+        XCTAssertNotNil(HubFolder.read(folder.file("tasks", "home/a.files/image 2.png")))
+        XCTAssertEqual((copy.read()["tasks"] as! [[String: Any]]).count, 1)       // the folder is no task
+        for bad: [String: Any] in [["uid": "a", "name": "notes.txt", "data": png.base64EncodedString()],
+                                   ["uid": "a", "name": "a.png", "data": "not base64!"],
+                                   ["uid": "nope", "name": "a.png", "data": png.base64EncodedString()]] {
+            do {
+                _ = try await copy.attach(bad, write: write)
+                XCTFail("refused: \(bad)")
+            } catch {}
+        }
+    }
+
     // MARK: Through the Hub
 
     /// The task's done-when on the phone's side: no network, a task added and another ticked; the Hub back, both there
@@ -184,6 +210,18 @@ final class TasksSyncTests: XCTestCase {
         let made = try await hub.text("home/\(TasksCopy.fileName(new["uid"] as! String))")
         XCTAssertEqual(VTodo(made ?? "")?.get("SUMMARY"), "Buy coffee")
         XCTAssertNil(VTodo(made ?? "")?.line("X-NIGHTDRIVE-NUMBER"))
+
+        // A picture attached to it offline reaches the Hub beside it (Nightdrive #4416)
+        hub.stop()
+        let png = Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3])
+        let pic = try await copy.attach(["uid": new["uid"]!, "name": "Picture.png", "data": png.base64EncodedString()],
+                                        write: write)
+        XCTAssertEqual(pic["name"] as? String, "Picture.png")
+        try hub.start()
+        s = await engine.sync()
+        XCTAssertEqual(s.pending, 0)
+        let stem = TasksCopy.fileName(new["uid"] as! String).dropLast(4)
+        XCTAssertEqual(try await hub.get("home/\(stem).files/Picture.png").body, png)
     }
 
     /// Edited on a computer and on the phone before they synced: both edits stay

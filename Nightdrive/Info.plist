@@ -31,6 +31,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Nightdrive uses the camera when you take a picture for a new task.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nightdrive listens while you hold Dictate or Answer, to turn your words into text for your computer.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
