@@ -63,6 +63,10 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   computer's Companion off, against the page in `../nightdrive-companion-web` (dev's, by default).
 - `tools/mac.sh tools/ask-sim.sh`: #4422's done-when: with Companion's demo off, the home's Ask Claude tile lit and a
   request answered through a stand-in for the Hub's Ask Claude (`tools/hub-ask-demo.py`, `-hubask.url`); dimmed without it.
+- `tools/mac.sh tools/added-sim.sh`: #4484's done-when: Companion's demo (its #4101 thread has two cards of tasks a run
+  added, Nightdrive's web/addedcard.js) and AddedUITests opening #4101's page from the home's Tasks tile, pressing Do
+  task on one card and Undo on the other (`build/added-*.png`). From a task's worktree, set `NIGHTDRIVE_COMPANION_WEB`
+  to the dotfiles worktree's config/companion when the page's change is there.
 - `tools/mac.sh tools/push-sim.sh`: #4360's notification end to end: a test computer (`tools/push-computer.py`:
   Companion's demo with the push endpoints), Ferry's relay code as Companion's relay handing pushes over with simctl,
   and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
