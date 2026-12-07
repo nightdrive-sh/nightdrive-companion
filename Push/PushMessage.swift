@@ -1,6 +1,7 @@
 import Foundation
 
-/// What a computer's notification says once decrypted (Nightdrive #2894's contract): `{title, body, app, task?, open?}`.
+/// What a computer's notification says once decrypted (Nightdrive #2894's contract):
+/// `{title, body, app, task?, open?, remind?}`.
 /// Only Nightdrive's own notifications are sent: a Tasks run's question, Allow/Deny or report, Claude, Remind.
 struct PushMessage: Decodable, Equatable, Sendable {
     let title: String
@@ -11,15 +12,18 @@ struct PushMessage: Decodable, Equatable, Sendable {
     let task: Int?
     /// A session's id, opened in the page's session view (it wins over `task`: a run's question is answered there)
     let open: String?
+    /// A reminder's id (Nightdrive #4498): its notification has the desktop banner's Done and Later (RemindAction)
+    let remind: String?
 
-    private enum CodingKeys: String, CodingKey { case title, body, app, task, open }
+    private enum CodingKeys: String, CodingKey { case title, body, app, task, open, remind }
 
-    init(title: String, body: String, app: String? = nil, task: Int? = nil, open: String? = nil) {
+    init(title: String, body: String, app: String? = nil, task: Int? = nil, open: String? = nil, remind: String? = nil) {
         self.title = title
         self.body = body
         self.app = app
         self.task = task
         self.open = open
+        self.remind = remind
     }
 
     /// Lenient where a sender might differ: a task's number as "4360" or "#4360", an empty `open` as none
@@ -37,7 +41,12 @@ struct PushMessage: Decodable, Equatable, Sendable {
         }
         let session = (try? c.decodeIfPresent(String.self, forKey: .open)) ?? nil
         open = session?.isEmpty == false ? session : nil
+        let id = (try? c.decodeIfPresent(String.self, forKey: .remind)) ?? nil
+        remind = id.flatMap { RemindAction.isID($0) ? $0 : nil }
     }
+
+    /// The notification's category: a reminder with its id gets the buttons (RemindAction.category), the rest none
+    var category: String? { app == "remind" && remind != nil ? RemindAction.category : nil }
 }
 
 /// A notification as APNs delivers it from the relay, opened: the relay address it came through (which tells the
@@ -62,6 +71,7 @@ struct PushNotice: Equatable, Sendable {
         if let task = message.task { out["task"] = task }
         if let open = message.open { out["open"] = open }
         if let app = message.app { out["app"] = app }
+        if let remind = message.remind { out["remind"] = remind }
         return out
     }
 }
@@ -71,22 +81,27 @@ struct PushTarget: Equatable, Sendable {
     let address: String
     let task: Int?
     let session: String?
+    /// A reminder's id: what its Done and Later answer (RemindAction)
+    let remind: String?
 
-    init(address: String, task: Int?, session: String?) {
+    init(address: String, task: Int?, session: String?, remind: String? = nil) {
         self.address = address
         self.task = task
         self.session = session
+        self.remind = remind
     }
 
     /// From a tapped notification's userInfo: what the extension opened (`notice`), or, when it didn't get to (its
     /// time ran out; the simulator, which may not run it for a simulated push), the encrypted payload opened here.
     init?(userInfo: [AnyHashable: Any], keys: () -> PushKeys?) {
         if let n = userInfo["notice"] as? [String: Any], let address = n["address"] as? String {
-            self.init(address: address, task: n["task"] as? Int, session: n["open"] as? String)
+            self.init(address: address, task: n["task"] as? Int, session: n["open"] as? String,
+                      remind: (n["remind"] as? String).flatMap { RemindAction.isID($0) ? $0 : nil })
             return
         }
         guard let k = keys(), let notice = PushNotice.open(userInfo, keys: k) else { return nil }
-        self.init(address: notice.address, task: notice.message.task, session: notice.message.open)
+        self.init(address: notice.address, task: notice.message.task, session: notice.message.open,
+                  remind: notice.message.remind)
     }
 
     /// The page's event for it (Nightdrive's web/tasks.js and sessions.js listen), as a script for the web view; nil

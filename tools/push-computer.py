@@ -8,6 +8,10 @@ push side of Nightdrive #2894's contract added, until Companion has its own (#43
     GET    /mock/subs             {"subs": [...]}: what the app subscribed
     POST   /mock/send             {title, body, app, task?, open?}: encrypted (RFC 8291, aes128gcm) for each
                                   subscription and posted to its endpoint with a VAPID signature (RFC 8292)
+    POST   /mock/remind           {title, body, app, remind}: encrypted for each subscription as /mock/send, but
+                                  handed to the simulator ($PUSH_SIM) with simctl as the extension would leave it,
+                                  with the reminder's category (Nightdrive #4498): the simulator doesn't run the
+                                  notification extension for a simctl push, which sets it on a phone
 
 Run from Companion's lib/ (it imports its server), with python3-cryptography:
     cd ../nightdrive-companion-web/lib && uv run --with cryptography python3 .../push-computer.py 18765
@@ -16,6 +20,7 @@ import base64
 import json
 import os
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -105,6 +110,24 @@ def send(message):
     return out
 
 
+def remind(message):
+    """/mock/remind: the relay's APNs payload (Ferry's relay/src/Relay.php) plus the category the extension sets"""
+    with LOCK:
+        subs = list(SUBS.values())
+    out = []
+    for sub in subs:
+        address = urllib.parse.urlparse(sub["endpoint"]).path.rstrip("/").rsplit("/", 1)[-1]
+        payload = {"aps": {"alert": {"title": message.get("title", ""), "body": message.get("body", "")},
+                           "mutable-content": 1, "sound": "default", "category": "remind"},
+                   "a": address,
+                   "m": base64.b64encode(encrypt(json.dumps(message).encode(), sub["p256dh"], sub["auth"])).decode()}
+        p = subprocess.run(["xcrun", "simctl", "push", os.environ["PUSH_SIM"], "sh.nightdrive.app", "-"],
+                           input=json.dumps(payload).encode(), capture_output=True)
+        out.append(p.returncode)
+    print(f"push-computer: handed {message.get('body')!r} to the simulator: {out}", flush=True)
+    return out
+
+
 class PushHandler(server.Handler):
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -123,6 +146,8 @@ class PushHandler(server.Handler):
         path = self.path.split("?")[0]
         if path == "/mock/send":
             return self._send(200, {"sent": send(self._body())})
+        if path == "/mock/remind":
+            return self._send(200, {"sent": remind(self._body())})
         if path == "/api/push/subscribe":
             if self.headers.get("X-Companion") != "1":
                 return self._send(403, {"error": "Missing X-Companion header"})

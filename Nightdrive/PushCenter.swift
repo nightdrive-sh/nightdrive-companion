@@ -1,4 +1,5 @@
 import Observation
+import os
 import UIKit
 import UserNotifications
 
@@ -11,9 +12,10 @@ struct PushOpening: Equatable {
 }
 
 /// The app's notifications from its computers (Nightdrive #2894, #4360): the permission and the switch, the APNs
-/// token, keeping every computer subscribed through the relay (PushRegistrar), and taps.
+/// token, keeping every computer subscribed through the relay (PushRegistrar), taps, and a reminder's buttons (#4498).
 @MainActor @Observable final class PushCenter: NSObject {
     static let shared = PushCenter()
+    private static let log = Logger(subsystem: "sh.nightdrive.app", category: "push")
 
     /// Companion's relay: Ferry's relay code installed for sh.nightdrive.app (Nightdrive #4359)
     static let relay: URL = {
@@ -58,6 +60,8 @@ struct PushOpening: Equatable {
     /// never delivered. Registering again on every launch is Apple's advice (the token can change).
     func start() {
         UNUserNotificationCenter.current().delegate = self
+        // A reminder's Done and Later: the extension gives its notification this category (RemindAction)
+        UNUserNotificationCenter.current().setNotificationCategories([RemindAction.notificationCategory])
         #if DEBUG
         // -push.on YES: tools/push-sim.sh's UI test turns notifications on as the switch would (iOS still asks)
         if UserDefaults.standard.bool(forKey: "push.on"), !enabled { Task { await setEnabled(true) }; return }
@@ -116,6 +120,32 @@ struct PushOpening: Equatable {
               let machine = registrar.machine(forAddress: target.address) else { return }
         opening = PushOpening(machine: machine, script: target.script)
     }
+
+    /// A reminder's Done or Later pressed (on the watch too): answered on its computer, the app staying in the
+    /// background. iOS takes the notification away; a press that didn't reach the computer says so in one of its own.
+    fileprivate func pressed(_ action: RemindAction, _ info: [AnyHashable: Any]) async {
+        guard let target = PushTarget(userInfo: info, keys: { PushKeychain().load() }), let id = target.remind else {
+            return Self.log.error("push: \(action.rawValue, privacy: .public) on a notification without a reminder")
+        }
+        guard let machine = registrar.machine(forAddress: target.address), let req = action.request(machine, id: id) else {
+            return await failed("This device no longer has that computer", thread: target.address)
+        }
+        guard let why = await RemindAction.send(req) else {
+            return Self.log.info("push: \(action.rawValue, privacy: .public) \(id, privacy: .public): taken")
+        }
+        Self.log.error("push: \(action.rawValue, privacy: .public) \(id, privacy: .public): \(why, privacy: .public)")
+        await failed(why, thread: target.address)
+    }
+
+    /// "Reminder not changed", with why: the reminder is still open on the computer, and its desktop banner still up
+    private func failed(_ why: String, thread: String) async {
+        let content = UNMutableNotificationContent()
+        content.title = "Reminder not changed"
+        content.body = why
+        content.threadIdentifier = thread
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString,
+                                                                               content: content, trigger: nil))
+    }
 }
 
 extension PushCenter: UNUserNotificationCenterDelegate {
@@ -132,8 +162,10 @@ extension PushCenter: UNUserNotificationCenterDelegate {
                                             withCompletionHandler done: @escaping () -> Void) {
         nonisolated(unsafe) let info = response.notification.request.content.userInfo   // plist values, read on the main actor
         nonisolated(unsafe) let done = done
+        let action = RemindAction(rawValue: response.actionIdentifier)
         Task { @MainActor in
-            tapped(info)
+            // done() only once the computer answered: until then iOS keeps the app running in the background
+            if let action { await pressed(action, info) } else { tapped(info) }
             done()
         }
     }

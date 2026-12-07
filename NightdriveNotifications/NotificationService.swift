@@ -28,6 +28,8 @@ final class NotificationService: UNNotificationServiceExtension {
         content.title = notice.message.title
         content.body = notice.message.body
         content.threadIdentifier = notice.address   // one computer's notifications together
+        // a reminder's Done and Later (Nightdrive #4498): the category the app registered, RemindAction's buttons
+        if let category = notice.message.category { content.categoryIdentifier = category }
         content.userInfo["notice"] = notice.info
         Self.log.info("push: opened, from \(notice.address, privacy: .public)")
         handler(content)
