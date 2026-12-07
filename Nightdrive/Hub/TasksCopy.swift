@@ -16,6 +16,9 @@ final class TasksCopy: @unchecked Sendable {
     static let doneDays = 2.0           // a task done within this many days is still sent (taskview.DONE_DAYS)
     static let titleMax = 500
     static let noteMax = 100_000
+    /// The file that makes a folder Tasks' quick tasks' (Nightdrive #4488, Tasks' store.QUICK_MARK): a vdir like a
+    /// list's, so the Hub carries it, but no list (#4506): not a project here, its tasks in no list
+    static let quickMark = "quick"
     /// Fields that say a task waits for the user, is ready or has a plan ready: a done task has none (Tasks' close)
     static let cleared = ["X-NIGHTDRIVE-WAITING", "X-NIGHTDRIVE-WAITING-AT", "X-NIGHTDRIVE-WAITING-BY",
                           "X-NIGHTDRIVE-READY", "X-NIGHTDRIVE-PLAN"]
@@ -141,6 +144,13 @@ final class TasksCopy: @unchecked Sendable {
                 "archived": FileManager.default.fileExists(atPath: dir.appendingPathComponent("archived").path)]
     }
 
+    /// Whether a folder of the copy is the quick tasks' (store.is_quick): its marker is a file
+    static func isQuick(_ dir: URL) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: dir.appendingPathComponent(quickMark).path, isDirectory: &isDir)
+            && !isDir.boolValue
+    }
+
     /// `GET /api/tasks`: { version, today, lists, tasks, source }, or { version, same } while `since` is the version
     func read(since: String? = nil, now: Date = Date()) -> [String: Any] {
         lock.lock()
@@ -151,7 +161,7 @@ final class TasksCopy: @unchecked Sendable {
         for d in dirs {
             let dir = root.appendingPathComponent(d)
             var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue else { continue }
+            guard fm.fileExists(atPath: dir.path, isDirectory: &isDir), isDir.boolValue, !Self.isQuick(dir) else { continue }
             let named = (try? String(contentsOf: dir.appendingPathComponent("displayname"), encoding: .utf8))?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             lists.append(["id": d, "name": named.isEmpty ? d : named].merging(Self.look(dir)) { a, _ in a })
@@ -308,7 +318,9 @@ final class TasksCopy: @unchecked Sendable {
             var isDir: ObjCBool = false
             guard !list.isEmpty, !list.hasPrefix("."), !list.contains("/"),
                   FileManager.default.fileExists(atPath: root.appendingPathComponent(list).path, isDirectory: &isDir),
-                  isDir.boolValue else { throw Problem(message: "No such list") }
+                  isDir.boolValue, !Self.isQuick(root.appendingPathComponent(list)) else {
+                throw Problem(message: "No such list")
+            }
         }
         var task = VTodo.new(title)
         try Self.setKind(&task, body["kind"] as? String ?? "")

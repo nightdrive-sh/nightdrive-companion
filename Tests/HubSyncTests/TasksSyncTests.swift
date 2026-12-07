@@ -155,6 +155,26 @@ final class TasksSyncTests: XCTestCase {
         } catch {}
     }
 
+    /// Tasks' quick tasks' folder (Nightdrive #4506): synced like a list's, but no list here, its tasks in none
+    func testTheQuickFolderIsNoList() async throws {
+        let folder = tempFolder("iPhone")
+        try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Effort"], uid: "a"))
+        try folder.put("quick-tasks/quick", "")
+        try folder.put("quick-tasks/displayname", "Quick tasks\n")
+        try folder.put("quick-tasks/q.ics", Self.vtodo(["SUMMARY:Anna: the offer"], uid: "q"))
+        let copy = TasksCopy(root: folder.files("tasks"))
+        let got = copy.read()
+        XCTAssertEqual((got["lists"] as? [[String: Any]])?.map { $0["id"] as? String }, ["home"])
+        XCTAssertEqual((got["tasks"] as? [[String: Any]])?.map { $0["uid"] as? String }, ["a"])
+        XCTAssertNil(copy.one("q"))
+        XCTAssertTrue(TasksRule().accept("quick-tasks/quick"))        // the Hub carries it all the same
+        let write: TasksCopy.Write = { path, data in try HubFolder.write(folder.file("tasks", path), data) }
+        do {
+            _ = try await copy.add(["title": "x", "list": "quick-tasks"], write: write)
+            XCTFail("the quick tasks' folder is no list")
+        } catch {}
+    }
+
     /// A new task's picture (Nightdrive #4416): into its `.files` folder, a name taken getting " 2", not a picture refused
     func testAPictureIntoTheTasksFilesFolder() async throws {
         let folder = tempFolder("iPhone")
