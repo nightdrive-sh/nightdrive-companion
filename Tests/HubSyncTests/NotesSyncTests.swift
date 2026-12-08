@@ -88,6 +88,10 @@ final class NotesSyncTests: XCTestCase {
         } catch let c as NotesCopy.Conflict {
             XCTAssertEqual(c.note["text"] as? String, "# Shopping\n\nBuy milk\n")
         }
+        do {
+            _ = try await copy.save(["id": "Plan.md", "text": "blind"], change: change)
+            XCTFail("a save that doesn't say what it began from")
+        } catch is NotesCopy.Problem {}
         let moved = try await copy.refile(["id": "Plan.md", "was": "Plan"], change: change)
         XCTAssertEqual(moved["renamed"] as? Bool, true)
         XCTAssertEqual((moved["note"] as? [String: Any])?["id"] as? String, "Shopping.md")

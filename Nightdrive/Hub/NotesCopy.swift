@@ -204,10 +204,11 @@ final class NotesCopy: @unchecked Sendable {
             return ["note": try note(path).filter { $0.key != "text" }]
         }
         let path = try checked(id)
-        if let expect = fields["expect"] as? String, !expect.isEmpty {
-            let now = try note(path)
-            if now["md5"] as? String != expect { throw Conflict(note: now) }
+        guard let expect = fields["expect"] as? String, !expect.isEmpty else {
+            throw Problem(message: "A save needs expect, the MD5 of the text it began from")
         }
+        let now = try note(path)
+        if now["md5"] as? String != expect { throw Conflict(note: now) }
         try await change.write(path, data)
         return ["note": try note(path).filter { $0.key != "text" }]
     }

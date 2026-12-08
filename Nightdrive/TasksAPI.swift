@@ -34,6 +34,9 @@ enum TasksAPI {
             return (200, path.hasSuffix("/add") ? try await copy.add(fields, write: write)
                        : path.hasSuffix("/attach") ? try await copy.attach(fields, write: write)
                        : try await copy.edit(fields, write: write))
+        } catch let c as TasksCopy.Conflict {
+            return (409, ["error": "The note changed meanwhile, in the same lines: it wasn't written over.",
+                          "conflict": true, "note": c.note, "merged": c.merged])
         } catch let p as TasksCopy.Problem {
             return (400, ["error": p.message])
         } catch {

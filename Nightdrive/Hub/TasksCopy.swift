@@ -28,6 +28,13 @@ final class TasksCopy: @unchecked Sendable {
         var errorDescription: String? { message }
     }
 
+    /// The note's lines the page changed were changed elsewhere too since it read them (409): nothing was written.
+    /// note: it as it is now; merged: both versions in it
+    struct Conflict: Error {
+        let note: String
+        let merged: String
+    }
+
     let root: URL
     private let lock = NSLock()
     private var parsed: [String: (stamp: [Double], json: [String: Any]?)] = [:]
@@ -332,13 +339,23 @@ final class TasksCopy: @unchecked Sendable {
         return ["task": made]
     }
 
-    /// `POST /api/tasks/edit`: { uid, title?, due?, note?, done? } → { task }; done closes the tasks inside it too
+    /// `POST /api/tasks/edit`: { uid, title?, due?, note?, note_base?, done? } → { task }; done closes the tasks inside it
+    /// too. note_base: the note it was written from, so that what the sync brought meanwhile stays (NoteMerge)
     func edit(_ body: [String: Any], write: Write) async throws -> [String: Any] {
         guard let uid = try Self.uid(body) else { throw Problem(message: "No such task") }
         let path = try path(of: uid)
         var task = try load(path)
         if body["title"] != nil { task.set("SUMMARY", try Self.text(body, "title", most: Self.titleMax, need: true)!) }
-        if body["note"] != nil { task.set("DESCRIPTION", try Self.text(body, "note", most: Self.noteMax) ?? "") }
+        if body["note"] != nil {
+            var note = try Self.text(body, "note", most: Self.noteMax) ?? ""
+            if let base = try Self.text(body, "note_base", most: Self.noteMax) {
+                let now = task.get("DESCRIPTION")
+                let merged = NoteMerge.merge(base: base, mine: note, theirs: now)
+                if merged.clash { throw Conflict(note: NoteMerge.plain(now), merged: merged.note) }
+                note = merged.note
+            }
+            task.set("DESCRIPTION", note)
+        }
         if body.keys.contains("due") { task.setTime("DUE", try Self.due(body["due"])) }
         var inside: [String] = []
         if let done = body["done"] as? Bool, done != Self.isDone(task) {
