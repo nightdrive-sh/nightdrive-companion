@@ -63,8 +63,9 @@ echo "==> the test computer (demo + push) and the relay"
 DEMO_PID=$!
 # Ferry's relay code with Companion's topic, as #4359 installs it (its config.php has the topic written in)
 cp -R "$FERRY_REPO/relay" "$DATA/relay"
-sed -i '' "s/'topic' => 'fi.feature.ferry'/'topic' => '$BUNDLE'/" "$DATA/relay/config.php"
-grep -q "'topic' => '$BUNDLE'" "$DATA/relay/config.php" || { echo "the relay's topic didn't change" >&2; exit 2; }
+# (written in as such, or as the default of FERRY_RELAY_TOPIC since Ferry's 3b17b2e)
+sed -i '' "/'topic' =>/s/'fi.feature.ferry'/'$BUNDLE'/" "$DATA/relay/config.php"
+grep -q "'topic' => .*'$BUNDLE'" "$DATA/relay/config.php" || { echo "the relay's topic didn't change" >&2; exit 2; }
 FERRY_RELAY_DB="$DATA/relay.sqlite" FERRY_RELAY_ORIGIN="http://127.0.0.1:$RELAY_PORT" FERRY_RELAY_APNS=simctl \
   FERRY_RELAY_SIMULATOR="$SIM" php -S "127.0.0.1:$RELAY_PORT" -t "$DATA/relay/public" >"$DATA/relay.log" 2>&1 &
 RELAY_PID=$!

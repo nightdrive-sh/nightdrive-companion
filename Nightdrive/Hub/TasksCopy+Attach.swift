@@ -56,7 +56,7 @@ extension TasksCopy {
         let file = try path(of: uid)
         let folder = String(file.dropLast(".ics".count)) + ".files"
         let name = Self.freeName(HubFolder.join(root, folder), wanted)
-        try await write("\(folder)/\(name)", data)
+        try await write("\(folder)/\(name)", data, nil)
         guard let task = one(uid) else { throw Problem(message: "No such task") }
         return ["task": task, "name": name]
     }

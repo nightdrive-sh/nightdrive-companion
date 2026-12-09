@@ -21,7 +21,7 @@ import WebKit
 ///   home's Today tile.
 @MainActor
 final class AppScheme: NSObject, WKURLSchemeHandler {
-    nonisolated static let scheme = "nightdrive"
+    nonisolated static let scheme = Machine.appScheme
 
     let link: ComputerLink
     /// The loads under way, by their task: a stopped one is answered no more (WebKit raises on it)
@@ -164,7 +164,11 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             if let value = task.request.value(forHTTPHeaderField: name) { request.setValue(value, forHTTPHeaderField: name) }
         }
         request.httpBody = Self.body(of: task.request)
-        let load = ProxyLoad(task: task, link: link, headers: await headers()) { [weak self] in
+        let fields = await headers()
+        // Checked again after the last wait, with no other before the load is kept: a task WebKit stopped meanwhile
+        // is answered no more (it raises on one), and its stop has already looked for the load to cancel (#4780)
+        guard live[id] != nil else { return }
+        let load = ProxyLoad(task: task, link: link, headers: fields) { [weak self] in
             self?.live[id] = nil
             self?.proxies[id] = nil
         }

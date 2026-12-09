@@ -42,14 +42,6 @@ extension WKSecurityOrigin {
     /// Whether this is the saved computer's page, from the computer or from the app's copy of it: the microphone and the
     /// speech bridge are only for it
     func belongs(to machine: URL) -> Bool {
-        // The page from the app's copy (nightdrive://<computer>/, AppScheme) is the computer's page too
-        if `protocol`.lowercased() == AppScheme.scheme {
-            return host.lowercased() == Machine.appURL(machine).host
-        }
-        // WKSecurityOrigin says port 0 for the scheme's default
-        let ownPort = port == 0 ? 443 : port
-        return `protocol`.lowercased() == machine.scheme?.lowercased()
-            && host.lowercased() == machine.host?.lowercased()
-            && ownPort == (machine.port ?? 443)
+        Machine.isOrigin(scheme: `protocol`, host: host, port: port, of: machine)
     }
 }

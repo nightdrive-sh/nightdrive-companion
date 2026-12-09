@@ -77,6 +77,9 @@ actor HubSync {
     /// Writes the Hub's content over the file here, only while it is still as `expect` (its hash, nil for none): an
     /// edit made since the decision is kept as the other side instead
     private func write(_ path: String, _ data: Data, expect: String?) throws {
+        // The look and the write as one: the app's own write (HubEngine.write) looks first too (#4780)
+        HubFolder.changing.lock()
+        defer { HubFolder.changing.unlock() }
         var data = data
         if let now = localHash(path), now != expect, now != HubFolder.hash(data), let mine = read(path) {
             data = try settle(path, mine: mine, theirs: data).content
@@ -167,7 +170,9 @@ actor HubSync {
 
     private func pullOne(_ c: HubChange) async throws {
         let path = c.path, m = man.entry(path)
-        guard rule.accept(path) else { return }
+        // A name the Hub wouldn't take from us (`..`, an absolute path) never comes from it either: it could write
+        // outside the collection's folder (#4780)
+        guard HubNames.isPath(path), rule.accept(path) else { return }
         if let m, m.v >= c.version { return }       // this device's own write coming back
         let here = localHash(path)
         if c.deleted {

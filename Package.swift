@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
-// The app's Hub sync (Nightdrive/Hub), its copy of Companion's page (Nightdrive/Web), its notifications (Push) and the
-// Desktop's start (Nightdrive/Desktop/Start) as packages, only for their tests: `swift test` on the Mac (tools/mac.sh
+// The app's Hub sync (Nightdrive/Hub), its copy of Companion's page (Nightdrive/Web), its notifications (Push), the
+// Desktop's start (Nightdrive/Desktop/Start) and the shell's own rules (Nightdrive/Core) as packages, only for their tests: `swift test` on the Mac (tools/mac.sh
 // tools/test.sh). The app compiles the same files itself, through the project's synchronized groups.
 import PackageDescription
 
@@ -19,5 +19,8 @@ let package = Package(
         // The Desktop view's Mirror | Extend (Nightdrive #4396): the start's request and the pick kept
         .target(name: "DesktopStart", path: "Nightdrive/Desktop/Start"),
         .testTarget(name: "DesktopStartTests", dependencies: ["DesktopStart"], path: "Tests/DesktopStartTests"),
+        // The shell's own rules (#4780): a computer's address and origin, where the page may go, the microphone's tap
+        .target(name: "AppCore", path: "Nightdrive/Core"),
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore"], path: "Tests/AppCoreTests"),
     ]
 )

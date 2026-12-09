@@ -17,7 +17,10 @@ final class Dictation {
         case ended
     }
 
-    private let engine = AVAudioEngine()
+    private let input = EngineInput()
+    private lazy var audio = AudioTap(input)
+    /// The engine's configuration changed (a route: AirPods in or out): it has stopped by itself
+    nonisolated(unsafe) private var routeObserver: (any NSObjectProtocol)?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var report: ((Event) -> Void)?
@@ -28,6 +31,18 @@ final class Dictation {
     private static let vocabulary = ["Nightdrive", "Companion", "Claude", "Deck", "Ferry"]
 
     var isActive: Bool { report != nil }
+
+    init() {
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: input.engine, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.routeChanged() }
+        }
+    }
+
+    deinit {
+        if let routeObserver { NotificationCenter.default.removeObserver(routeObserver) }
+    }
 
     /// Starts listening in `lang` (a BCP 47 tag such as fi-FI; "fi" alone finds the language's first locale).
     /// Any listening before it ends first.
@@ -80,9 +95,6 @@ final class Dictation {
         try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker])
         try session.setActive(true)
 
-        // No input (a simulator without a microphone): installTap would raise an exception Swift can't catch
-        guard engine.inputNode.outputFormat(forBus: 0).channelCount > 0 else { throw DictationError.noInput }
-
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.taskHint = .dictation
@@ -91,14 +103,19 @@ final class Dictation {
         request.contextualStrings = Self.vocabulary
         self.request = request
 
-        Self.tap(engine.inputNode, into: request)
-        engine.prepare()
-        try engine.start()
+        input.request = request
+        try audio.start()       // on a failure the tap is off again: the next start can put it on (#4780)
         listening = true
         task = Self.recognize(request, with: recognizer) { [weak self] text, final, error in
             Task { @MainActor in self?.received(text: text, final: final, error: error) }
         }
         report?(.started)
+    }
+
+    /// The engine stopped by itself as the route changed: no more sound comes, so it ends as a let-go does, with the
+    /// words heard so far; the next start finds the tap off
+    private func routeChanged() {
+        if listening { stop() } else { audio.stop() }
     }
 
     private func received(text: String?, final: Bool, error: String?) {
@@ -126,9 +143,8 @@ final class Dictation {
     }
 
     private func stopAudio() {
-        guard engine.isRunning else { return }
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        audio.stop()
+        input.request = nil
     }
 
     // MARK: - Off the main actor
@@ -149,7 +165,7 @@ final class Dictation {
         }
     }
 
-    private nonisolated static func tap(_ input: AVAudioInputNode, into request: SFSpeechAudioBufferRecognitionRequest) {
+    fileprivate nonisolated static func tap(_ input: AVAudioInputNode, into request: SFSpeechAudioBufferRecognitionRequest) {
         let format = input.outputFormat(forBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             request.append(buffer)
@@ -197,4 +213,32 @@ final class Dictation {
 
 private enum DictationError: Error {
     case noInput
+}
+
+/// The microphone through AVAudioEngine, for AudioTap: its tap hands each buffer to the listening's request
+@MainActor
+private final class EngineInput: AudioInput {
+    let engine = AVAudioEngine()
+    var request: SFSpeechAudioBufferRecognitionRequest?
+
+    var isRunning: Bool { engine.isRunning }
+
+    func installTap() throws {
+        // No input (a simulator without a microphone): installTap would raise an exception Swift can't catch
+        guard let request, engine.inputNode.outputFormat(forBus: 0).channelCount > 0 else { throw DictationError.noInput }
+        Dictation.tap(engine.inputNode, into: request)
+    }
+
+    func removeTap() {
+        engine.inputNode.removeTap(onBus: 0)
+    }
+
+    func start() throws {
+        engine.prepare()
+        try engine.start()
+    }
+
+    func stop() {
+        engine.stop()
+    }
 }

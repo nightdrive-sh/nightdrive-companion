@@ -59,6 +59,11 @@ struct HubFolder: Sendable {
         read(url).map(hash)
     }
 
+    /// Held while a file of the copy is looked at and then written: the sync's write of the Hub's content (HubSync)
+    /// and the app's write of its own change (HubEngine.write with a base) each check what the file is first, and the
+    /// two run on actors of their own, so neither writes over what the other wrote between its look and its write
+    static let changing = NSLock()
+
     /// Writes whole or not at all: the app (or the web view) reading the copy never sees half a file
     static func write(_ url: URL, _ data: Data) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

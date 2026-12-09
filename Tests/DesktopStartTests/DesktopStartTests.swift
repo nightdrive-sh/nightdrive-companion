@@ -51,3 +51,50 @@ final class DesktopStartTests: XCTestCase {
         XCTAssertFalse(DesktopStart.mirrored(answer: said, output: "HEADLESS-3", outputs: outputs + ["HEADLESS-3"]))
     }
 }
+
+/// The Desktop's starts and closes (#4780): a close while a start is on its way must not leave the share it makes
+final class ShareAttemptsTests: XCTestCase {
+    func testAStartAnsweredIsUsed() {
+        var a = ShareAttempts()
+        let n = a.start()
+        XCTAssertEqual(a.made(n), .use)
+    }
+
+    /// The close's stop may reach the computer before the start: the start's share is stopped once it comes
+    func testAStartAnsweredAfterACloseIsStopped() {
+        var a = ShareAttempts()
+        let n = a.start()
+        a.close()
+        XCTAssertEqual(a.made(n), .stop)
+        XCTAssertFalse(a.failed(n), "a failure after the close isn't shown")
+    }
+
+    /// Another start since (Try again, the app back in front): its own share mustn't be stopped
+    func testAStartAnsweredAfterANewerOneIsLeft() {
+        var a = ShareAttempts()
+        let first = a.start()
+        let second = a.start()
+        XCTAssertEqual(a.made(first), .ignore)
+        XCTAssertEqual(a.made(second), .use)
+        XCTAssertFalse(a.failed(first))
+    }
+
+    /// Closed, then opened again before the first start's answer: the new start replaces it on the computer
+    func testAStartAfterACloseAndAnotherStartIsLeft() {
+        var a = ShareAttempts()
+        let first = a.start()
+        a.close()
+        let second = a.start()
+        XCTAssertEqual(a.made(first), .ignore)
+        XCTAssertEqual(a.made(second), .use)
+    }
+
+    func testTheNewerOneClosedStopsOnlyIt() {
+        var a = ShareAttempts()
+        let first = a.start()
+        let second = a.start()
+        a.close()
+        XCTAssertEqual(a.made(first), .ignore)
+        XCTAssertEqual(a.made(second), .stop)
+    }
+}

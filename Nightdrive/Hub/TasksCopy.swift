@@ -235,8 +235,10 @@ final class TasksCopy: @unchecked Sendable {
 
     // MARK: Changes
 
-    /// Writes a file of the copy: the app passes its engine's write, which sends it to the Hub as soon as it answers
-    typealias Write = @Sendable (_ path: String, _ data: Data) async throws -> Void
+    /// Writes a file of the copy: the app passes its engine's write, which sends it to the Hub as soon as it answers.
+    /// `base`: the file as it was read for this change (nil for a new file), so the engine merges the change into a
+    /// version the sync brought between the read and the write rather than write over it (HubEngine.write, #4780)
+    typealias Write = @Sendable (_ path: String, _ data: Data, _ base: Data?) async throws -> Void
 
     /// list/file.ics of a task, from the last read (or a new one); TasksCopy+Attach uses it too
     func path(of uid: String) throws -> String {
@@ -251,11 +253,12 @@ final class TasksCopy: @unchecked Sendable {
         return p
     }
 
-    private func load(_ path: String) throws -> VTodo {
+    /// A task's file, parsed, and as it was read (the write's base)
+    private func load(_ path: String) throws -> (task: VTodo, read: Data) {
         guard let data = HubFolder.read(HubFolder.join(root, path)), let t = VTodo(data: data) else {
             throw Problem(message: "No such task")
         }
-        return t
+        return (t, data)
     }
 
     static func text(_ body: [String: Any], _ name: String, most: Int, need: Bool = false) throws -> String? {
@@ -336,7 +339,7 @@ final class TasksCopy: @unchecked Sendable {
         if let d = try Self.due(body["due"]) { task.setTime("DUE", d) }
         if let up { task.put(ICSLine("RELATED-TO", [ICSParam(key: "RELTYPE", value: "PARENT")], up)) }
         let uid = task.get("UID")
-        try await write("\(list)/\(Self.fileName(uid))", task.data)
+        try await write("\(list)/\(Self.fileName(uid))", task.data, nil)
         guard let made = one(uid) else { throw Problem(message: "The task wasn't written") }
         return ["task": made]
     }
@@ -346,7 +349,8 @@ final class TasksCopy: @unchecked Sendable {
     func edit(_ body: [String: Any], write: Write) async throws -> [String: Any] {
         guard let uid = try Self.uid(body) else { throw Problem(message: "No such task") }
         let path = try path(of: uid)
-        var task = try load(path)
+        let loaded = try load(path)
+        var task = loaded.task
         if body["title"] != nil { task.set("SUMMARY", try Self.text(body, "title", most: Self.titleMax, need: true)!) }
         if body["note"] != nil {
             var note = try Self.text(body, "note", most: Self.noteMax) ?? ""
@@ -364,12 +368,13 @@ final class TasksCopy: @unchecked Sendable {
             if done { Self.close(&task); inside = openInside(uid) } else { Self.reopen(&task) }
         }
         task.touch()
-        try await write(path, task.data)
+        try await write(path, task.data, loaded.read)
         for p in inside {
-            guard var t = try? load(p), !Self.isDone(t) else { continue }
+            guard let inner = try? load(p), !Self.isDone(inner.task) else { continue }
+            var t = inner.task
             Self.close(&t)
             t.touch()
-            try await write(p, t.data)
+            try await write(p, t.data, inner.read)
         }
         guard let now = one(uid) else { throw Problem(message: "No such task") }
         return ["task": now]

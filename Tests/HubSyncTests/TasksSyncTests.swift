@@ -127,7 +127,7 @@ final class TasksSyncTests: XCTestCase {
         let version = got["version"] as! String
         XCTAssertEqual(copy.read(since: version)["same"] as? Bool, true)
 
-        let write: TasksCopy.Write = { path, data in try HubFolder.write(folder.file("tasks", path), data) }
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(folder.file("tasks", path), data) }
         let added = try await copy.add(["title": "Buy coffee", "list": "home", "due": "2026-12-04T09:30", "kind": "idea"],
                                        write: write)["task"] as! [String: Any]
         XCTAssertTrue(added["number"] is NSNull)                       // a computer numbers it (#4072)
@@ -171,7 +171,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual((got["tasks"] as? [[String: Any]])?.map { $0["uid"] as? String }, ["a"])
         XCTAssertNil(copy.one("q"))
         XCTAssertTrue(TasksRule().accept("quick-tasks/quick"))        // the Hub carries it all the same
-        let write: TasksCopy.Write = { path, data in try HubFolder.write(folder.file("tasks", path), data) }
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(folder.file("tasks", path), data) }
         do {
             _ = try await copy.add(["title": "x", "list": "quick-tasks"], write: write)
             XCTFail("the quick tasks' folder is no list")
@@ -184,7 +184,7 @@ final class TasksSyncTests: XCTestCase {
         try folder.put("home/displayname", "Home\n")
         try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Gate"], uid: "a"))
         let copy = TasksCopy(root: folder.files("tasks"))
-        let write: TasksCopy.Write = { path, data in try HubFolder.write(folder.file("tasks", path), data) }
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(folder.file("tasks", path), data) }
         let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
         let body: [String: Any] = ["uid": "a", "name": "../.image.png", "data": png.base64EncodedString()]
         let got = try await copy.attach(body, write: write)
@@ -219,7 +219,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual((copy.read()["tasks"] as! [[String: Any]]).count, 1)
 
         hub.stop()
-        let write: TasksCopy.Write = { path, data in try await engine.write("tasks", path, data) }
+        let write: TasksCopy.Write = { path, data, base in try await engine.write("tasks", path, data, base: base) }
         let new = try await copy.add(["title": "Buy coffee", "list": "home"], write: write)["task"] as! [String: Any]
         _ = try await copy.edit(["uid": "a", "done": true], write: write)
         var s = await engine.sync()
@@ -261,7 +261,7 @@ final class TasksSyncTests: XCTestCase {
         try laptop.put("home/a.ics", Self.vtodo(["SUMMARY:Buy oat milk", "DUE;VALUE=DATE:20261201"], uid: "a",
                                                 modified: "20261123T100000Z"))
         _ = try await sync(laptop, hub)
-        let write: TasksCopy.Write = { path, data in try HubFolder.write(phone.file("tasks", path), data) }
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(phone.file("tasks", path), data) }
         _ = try await TasksCopy(root: phone.files("tasks")).edit(["uid": "a", "due": "2026-12-05"], write: write)
         let r = try await sync(phone, hub)
         XCTAssertEqual(r.keptBoth, [])
@@ -271,6 +271,55 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(merged.get("DESCRIPTION"), "")                  // different fields: nothing lost, no note
         let onHub = try await hub.text("home/a.ics")
         XCTAssertEqual(onHub, phone.text("home/a.ics"))
+    }
+
+    /// A task edited on the phone while the sync brings a computer's edit of it, between the edit's read and its write
+    /// (#4780): the write merges the two, as the sync would, rather than put the phone's over what was just agreed on,
+    /// which the push then sent as a plain edit and the computer's change was gone
+    func testAnEditMeetingTheSyncMerges() async throws {
+        let hub = try TestHub()
+        let laptop = tempFolder("laptop"), phone = tempFolder("iPhone")
+        try laptop.put("home/a.ics", Self.vtodo(["SUMMARY:Buy milk", "DUE;VALUE=DATE:20261201"], uid: "a",
+                                                modified: "20261123T080000Z"))
+        _ = try await sync(laptop, hub)
+        let engine = HubEngine(folder: phone, rules: [TasksRule(device: "iPhone")], url: hub.url, publish: { _ in })
+        _ = await engine.sync()
+
+        try laptop.put("home/a.ics", Self.vtodo(["SUMMARY:Buy oat milk", "DUE;VALUE=DATE:20261201"], uid: "a",
+                                                modified: "20261123T100000Z"))
+        _ = try await sync(laptop, hub)
+        let write: TasksCopy.Write = { path, data, base in
+            _ = await engine.sync()     // the sync's turn after the read: the laptop's edit comes in and is agreed on
+            try await engine.write("tasks", path, data, base: base)
+        }
+        _ = try await TasksCopy(root: phone.files("tasks")).edit(["uid": "a", "due": "2026-12-05"], write: write)
+        let here = try XCTUnwrap(VTodo(phone.text("home/a.ics")!))
+        XCTAssertEqual(here.get("SUMMARY"), "Buy oat milk", "the computer's edit was written over")
+        XCTAssertEqual(here.get("DUE"), "20261205")
+
+        let s = await engine.sync()
+        XCTAssertEqual(s.pending, 0)
+        let sent = try await hub.text("home/a.ics")
+        let onHub = try XCTUnwrap(VTodo(sent ?? ""))
+        XCTAssertEqual(onHub.get("SUMMARY"), "Buy oat milk")
+        XCTAssertEqual(onHub.get("DUE"), "20261205")
+    }
+
+    /// A file the rule can't merge that changed since it was read isn't written over: 409, for the page to try again
+    func testAWriteOverAChangeItCantMergeIsRefused() async throws {
+        let phone = tempFolder("iPhone")
+        let engine = HubEngine(folder: phone, rules: [TasksRule(device: "iPhone")], url: nil, publish: { _ in })
+        let path = "home/a.files/Picture.png"
+        try await engine.write("tasks", path, Data("first".utf8))
+        try await engine.write("tasks", path, Data("second".utf8), base: Data("first".utf8))
+        do {
+            try await engine.write("tasks", path, Data("mine".utf8), base: Data("first".utf8))
+            XCTFail("written over a change")
+        } catch HubProblem.hub(let status, let code, _) {
+            XCTAssertEqual(status, 409)
+            XCTAssertEqual(code, "changed")
+        }
+        XCTAssertEqual(phone.text(path), "second")
     }
 
     /// No agreed version (both made the same file before they ever synced): the Hub's stays, the phone's is a task of

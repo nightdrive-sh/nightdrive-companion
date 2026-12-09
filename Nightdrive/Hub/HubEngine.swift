@@ -70,12 +70,28 @@ actor HubEngine {
         folder.file(collection, path)
     }
 
-    /// Writes a file of the copy and sends it as soon as the Hub answers
-    func write(_ collection: String, _ path: String, _ data: Data) throws {
-        guard HubNames.isPath(path), rules.contains(where: { $0.name == collection && $0.accept(path) }) else {
+    /// Writes a file of the copy and sends it as soon as the Hub answers. `base`: the file as the change was made
+    /// from it, when it was read first (a task edited). Should a sync have brought another device's version since, the
+    /// change is merged into that by the collection's rule, as the sync merges, or refused (409 changed) when it can't
+    /// be: written over it, the other device's change would be lost, as the sync takes the copy for this device's
+    /// edit of what it just agreed on (#4780).
+    func write(_ collection: String, _ path: String, _ data: Data, base: Data? = nil) throws {
+        guard HubNames.isPath(path),
+              let rule = rules.first(where: { $0.name == collection && $0.accept(path) }) else {
             throw HubProblem.hub(status: 400, code: "bad_name", message: "Not a name the Hub takes: \(path)")
         }
-        try HubFolder.write(folder.file(collection, path), data)
+        let url = folder.file(collection, path)
+        HubFolder.changing.lock()
+        defer { HubFolder.changing.unlock() }
+        var data = data
+        if let base, let now = HubFolder.read(url), now != base {
+            guard let merged = rule.merge(path, base: base, mine: data, theirs: now) else {
+                throw HubProblem.hub(status: 409, code: "changed",
+                                     message: "It changed elsewhere meanwhile and couldn't be merged: try again.")
+            }
+            data = merged
+        }
+        try HubFolder.write(url, data)
         changedHere()
     }
 

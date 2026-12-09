@@ -6,7 +6,7 @@ The shell does only what the web can't: the microphone permission, native dictat
 microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 
 **Layout**
-- `Nightdrive/`: the app. One file, one thing: `Machine` (a computer's address), `Places` + `Keychain` (the computers,
+- `Nightdrive/`: the app. One file, one thing: `Places` + `Keychain` (the computers,
   the chosen one and the Hub, #4070), `PlacesView` + `HubSection` (their screen), `Reachability`, `CompanionView` (the
   page and the can't-reach screen), `StartCover` (the launch screen's picture over the page until its first frame,
   #4392), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
@@ -16,8 +16,13 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   Ask Claude while the computer is off, #4422), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `PushCenter`
+  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
+  leaves: the sync, the Desktop's stop), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch).
+- `Nightdrive/Core/`: the shell's own rules, Foundation only and a package for its tests (#4780): `Machine` (a
+  computer's address, and whose origin is the computer's page: the microphone, the speech bridge), `NavigationPolicy`
+  (where the web view may go), `AudioTap` (one tap on the microphone at a time: a second `installTap` is an exception
+  Swift can't catch, the app's end).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
   Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
@@ -28,7 +33,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   by revision in the project as it builds with unsafe flags, embedded as a dynamic framework), `DesktopScreen` (the
   picture, touch as the pointer), `DesktopInput` + `DesktopKeys` (the on-screen and hardware keyboards as X11 keysyms),
   `DesktopView` (its bar: Mirror | Extend, the output picker), `Start/DesktopStart` (#4396, #4364's contract: the
-  start's body per mode, Extend's size in pixels and scale, the pick kept; Foundation only, a package for its tests).
+  start's body per mode, Extend's size in pixels and scale, the pick kept) and `Start/ShareAttempts` (#4780: a share
+  started as the view closed is stopped), Foundation only, a package for its tests.
   RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not RSA-AES or VeNCrypt: the computer's wayvnc
   runs with relax_encryption and a user (the tailnet encrypts the link).
 - `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
@@ -38,8 +44,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `Push/`: the computers' notifications (#4360, Nightdrive #2894's note › Contract details), Foundation only, compiled
   into the app and into `NightdriveNotifications/` (the Notification Service Extension that decrypts a push) and a
   package of its own for its tests: `PushCrypto` (RFC 8291, ported from Ferry's FerryKit), `PushKeychain` (the keys in
-  the keychain group the extension shares), `PushMessage` (the payload, the tap's target and the page's event),
-  `PushRelay` (Ferry's relay API), `PushComputer` (the computer's `/api/push`), `PushState` + `PushRegistrar` (keeping
+  the keychain group the extension shares, its team read by `KeychainTeam`; the state, this device's only, beside
+  them), `PushMessage` (the payload, the tap's target and the page's event), `PushRelay` (Ferry's relay API), `PushComputer` (the computer's `/api/push`), `PushState` + `PushRegistrar` (keeping
   every computer subscribed). `NightdriveUITests/` holds the UI test tools/push-sim.sh runs.
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.
@@ -52,8 +58,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `tools/mac.sh tools/sim.sh "$(nightdrive companion url)"`: the debug build in the simulator with the real page (the
   Mac is on the tailnet as the same user), the probe's lines and `build/sim.png` (fetch it with scp). The simulator
   shows the user's real sessions: look, don't press anything.
-- `tools/mac.sh tools/test.sh`: the sync's tests, with the Hub's shared cases against its real server (mac.sh copies
-  `../nightdrive-hub` there). `tools/mac.sh tools/hub-sim.sh`: the done-when of #4070 in the simulator, against a test
+- `tools/mac.sh tools/test.sh`: the packages' tests (the sync's, Web, Push, Desktop's start, Core), with the Hub's
+  shared cases against its real server (mac.sh copies `../nightdrive-hub` there). `tools/mac.sh tools/hub-sim.sh`: the done-when of #4070 in the simulator, against a test
   Hub on the Mac's 127.0.0.1 (http only for loopback: `HubAddress`, `NSAllowsLocalNetworking`). Background refresh
   doesn't run in the simulator.
 - `tools/mac.sh tools/web-sim.sh`: #4071's done-when in the simulator, against Companion's demo on the Mac

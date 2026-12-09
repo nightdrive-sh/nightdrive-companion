@@ -32,7 +32,7 @@ final class DesktopConnection {
     @ObservationIgnored private var connection: VNCConnection?
     @ObservationIgnored private var bridge: Bridge?
     @ObservationIgnored private var redrawPending = false
-    @ObservationIgnored private var attempt = 0
+    @ObservationIgnored private var attempts = ShareAttempts()
 
     init(machine: URL) {
         self.machine = machine
@@ -48,29 +48,43 @@ final class DesktopConnection {
     /// Asks the computer to share (mirror: one of its screens, extend: a new one this size) and connects to it. A share
     /// already open is left first.
     func open(_ start: DesktopStart) async {
-        attempt += 1
-        let mine = attempt
+        let mine = attempts.start()
         request = start
         drop()
         phase = .starting
+        // The answer is waited for in the background too: a close as the app goes there must still stop its share
+        let done = BackgroundTime.begin("Desktop's start")
+        defer { done() }
         do {
             let share = try await api.start(start)
-            guard mine == attempt else { return }
-            self.share = share
-            connect(share)
+            switch attempts.made(mine) {
+            case .use:
+                self.share = share
+                connect(share)
+            case .stop:
+                // Closed while it started, and the close's stop may have come first: this share is no one's (#4780)
+                stopShare()
+            case .ignore:
+                break
+            }
         } catch {
-            guard mine == attempt else { return }
+            guard attempts.failed(mine) else { return }
             phase = .failed(Self.words(for: error, computer: computerName))
         }
     }
 
     /// Ends the view and the computer's share
     func close() {
-        attempt += 1
+        attempts.close()
         let shared = connection != nil || phase == .starting
         drop()
         phase = .idle
-        if shared { Task { [api] in await api.stop() } }
+        if shared { stopShare() }
+    }
+
+    /// The computer's share ended, though the app is going to the background (DesktopView closes it then)
+    private func stopShare() {
+        BackgroundTime.run("Desktop's stop") { [api] in await api.stop() }
     }
 
     private func connect(_ share: DesktopAPI.Share) {

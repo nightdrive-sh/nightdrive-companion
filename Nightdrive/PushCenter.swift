@@ -50,7 +50,9 @@ struct PushOpening: Equatable {
 
     override init() {
         let name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        registrar = PushRegistrar(relay: HTTPRelay(base: Self.relay), computer: HTTPComputer(), store: PushStore(),
+        // The state in the Keychain, this device's own (#4780); the defaults' from before moved there once
+        let store = PushStore(keychain: PushStateKeychain(), hasKeys: { PushKeychain().load() != nil })
+        registrar = PushRegistrar(relay: HTTPRelay(base: Self.relay), computer: HTTPComputer(), store: store,
                                   name: name, keys: { try PushKeychain().loadOrCreate() })
         enabled = registrar.state.enabled
         super.init()

@@ -29,7 +29,7 @@ enum TasksAPI {
             return (400, ["error": "The body isn't JSON"])
         }
         let engine = HubService.shared.engine
-        let write: TasksCopy.Write = { path, data in try await engine.write("tasks", path, data) }
+        let write: TasksCopy.Write = { path, data, base in try await engine.write("tasks", path, data, base: base) }
         do {
             return (200, path.hasSuffix("/add") ? try await copy.add(fields, write: write)
                        : path.hasSuffix("/attach") ? try await copy.attach(fields, write: write)
@@ -39,6 +39,8 @@ enum TasksAPI {
                           "conflict": true, "note": c.note, "merged": c.merged])
         } catch let p as TasksCopy.Problem {
             return (400, ["error": p.message])
+        } catch HubProblem.hub(let status, _, let message) {
+            return (status, ["error": message])
         } catch {
             return (500, ["error": "It didn't work: \(error.localizedDescription)"])
         }

@@ -6,6 +6,8 @@ import Foundation
 enum Machine {
     /// Companion's port under `tailscale serve` (`nightdrive companion url` prints the whole address)
     static let port = 8443
+    /// The scheme of the page's own address in the app (AppScheme serves it)
+    static let appScheme = "nightdrive"
 
     enum Problem: Error, Equatable {
         case empty
@@ -41,18 +43,32 @@ enum Machine {
     /// Whether a page or request belongs to the saved computer: the same scheme, host and port. Anything else (a link in
     /// a session's text) opens in Safari, and gets no microphone.
     static func isSameOrigin(_ url: URL?, as machine: URL) -> Bool {
-        guard let url else { return false }
-        if url.scheme?.lowercased() == AppScheme.scheme { return url.host?.lowercased() == appURL(machine).host }
-        return url.scheme?.lowercased() == machine.scheme?.lowercased()
-            && url.host?.lowercased() == machine.host?.lowercased()
-            && (url.port ?? 443) == (machine.port ?? 443)
+        guard let url, let scheme = url.scheme, let host = url.host else { return false }
+        return isOrigin(scheme: scheme, host: host, port: url.port, of: machine)
+    }
+
+    /// Whether an origin (a scheme, a host and a port, nil or 0 for the scheme's default) is the computer's page: from
+    /// the computer itself, or from the app's copy of it (nightdrive://<host>-<port>/, which has no port). The
+    /// microphone, the speech bridge and staying in the app are only for it.
+    static func isOrigin(scheme: String, host: String, port: Int?, of machine: URL) -> Bool {
+        let scheme = scheme.lowercased(), host = host.lowercased()
+        if scheme == appScheme { return host == appURL(machine).host && (port ?? 0) == 0 }
+        return scheme == machine.scheme?.lowercased()
+            && host == machine.host?.lowercased()
+            && defaultPort(port, scheme) == defaultPort(machine.port, scheme)
+    }
+
+    /// A port as the origin means it: none (or 0, WKSecurityOrigin's) is the scheme's own
+    private static func defaultPort(_ port: Int?, _ scheme: String) -> Int {
+        if let port, port != 0 { return port }
+        return scheme == "http" ? 80 : 443
     }
 
     /// Where the app opens the computer's page from its own copy (#4071): `nightdrive://<host>-<port>/`, an origin per
     /// computer, so each page keeps its own storage (WebCopy, AppScheme)
     static func appURL(_ machine: URL) -> URL {
         let host = (machine.host ?? "computer").lowercased()
-        return URL(string: "\(AppScheme.scheme)://\(host)-\(machine.port ?? 443)/")!
+        return URL(string: "\(appScheme)://\(host)-\(machine.port ?? 443)/")!
     }
 }
 

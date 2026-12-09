@@ -81,14 +81,8 @@ final class HubService {
         DebugRefreshProbe.backgrounded()
         #endif
         // What was just changed goes now, in the half minute iOS gives an app on its way out
-        let end = Once()
-        let id = UIApplication.shared.beginBackgroundTask(withName: "Hub sync") { end.run() }
-        end.action = { UIApplication.shared.endBackgroundTask(id) }
         let engine = engine
-        Task {
-            await engine.sync()
-            end.run()
-        }
+        BackgroundTime.run("Hub sync") { await engine.sync() }
     }
 
     /// Registers the background sync with iOS; before the app has finished launching (NightdriveApp's init)
@@ -137,17 +131,5 @@ final class HubService {
         req.earliestBeginDate = Date().addingTimeInterval(Self.refreshEvery)
         // Fails in the simulator (no background refresh there) and when the user turned Background App Refresh off
         try? BGTaskScheduler.shared.submit(req)
-    }
-}
-
-/// An action run at most once, from whichever comes first
-@MainActor
-private final class Once {
-    var action: (() -> Void)?
-
-    func run() {
-        let a = action
-        action = nil
-        a?()
     }
 }

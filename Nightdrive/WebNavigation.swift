@@ -28,16 +28,16 @@ final class WebNavigation: NSObject, WKNavigationDelegate {
         #if DEBUG
         DebugStartProbe.mark("policy")
         #endif
-        let url = navigationAction.request.url
         let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-        if !mainFrame || Machine.isSameOrigin(url, as: machine) || url?.scheme == "about" {
+        switch NavigationPolicy.decide(navigationAction.request.url, mainFrame: mainFrame, machine: machine) {
+        case .allow:
             decisionHandler(.allow)
-            return
-        }
-        if let url, ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") {
+        case .openOutside(let url):
             UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+        case .cancel:
+            decisionHandler(.cancel)
         }
-        decisionHandler(.cancel)
     }
 
     func webView(

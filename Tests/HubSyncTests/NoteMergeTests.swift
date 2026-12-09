@@ -30,7 +30,7 @@ final class NoteMergeTests: XCTestCase {
         try folder.put("home/a.ics", TasksSyncTests.vtodo(["SUMMARY:A", "DESCRIPTION:- [ ] one\\n- [ ] two\\n\\nlog"], uid: "a"))
         let copy = TasksCopy(root: folder.files("tasks"))
         _ = copy.read()
-        let write: TasksCopy.Write = { path, data in try HubFolder.write(folder.file("tasks", path), data) }
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(folder.file("tasks", path), data) }
         let base = "- [ ] one\n- [ ] two"
         let got = try await copy.edit(["uid": "a", "note": "- [ ] one\n- [x] two", "note_base": base], write: write)["task"]
         XCTAssertEqual((got as? [String: Any])?["note"] as? String, "- [ ] one\n- [x] two\n\nlog")
