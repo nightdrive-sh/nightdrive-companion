@@ -314,6 +314,125 @@ final class InboxSyncTests: XCTestCase {
         XCTAssertNil(names(b))
         XCTAssertFalse(FileManager.default.fileExists(atPath: b.kept("trash", "inbox").path))
     }
+
+    // MARK: Taken back by its sender on the laptop while the phone marked it (#4914, Nightdrive #4680)
+
+    // Gone with its folder from both and the Hub, in any order: before, the mark brought message.json back alone, a
+    // message without its pictures on every computer
+
+    func mark(_ f: HubFolder, _ how: InboxCopy.Mark = .read) async throws {
+        _ = try await InboxCopy(root: f.files("inbox")).mark(Self.m1, how) { p, d in
+            try HubFolder.write(f.file("inbox", p), d)
+        }
+    }
+
+    func takeBack(_ a: HubFolder) throws {
+        try FileManager.default.removeItem(at: a.files("inbox").appendingPathComponent(Self.m1))
+    }
+
+    /// The paths live on the Hub
+    func onHub(_ hub: TestHub) async throws -> [String] {
+        var live: [String: Bool] = [:], since = 0
+        while true {
+            let page = try await hub.client.changes("inbox", since: since)
+            for c in page.changes { live[c.path] = !c.deleted }
+            since = page.cursor
+            if page.more != true { break }
+        }
+        return live.filter(\.value).keys.sorted()
+    }
+
+    func goneEverywhere(_ a: HubFolder, _ b: HubFolder, _ hub: TestHub) async throws {
+        for _ in 0..<2 {
+            _ = try await sync(a, hub)
+            _ = try await sync(b, hub)
+        }
+        XCTAssertNil(names(a))
+        XCTAssertNil(names(b))
+        let left = try await onHub(hub)
+        XCTAssertEqual(left, [])
+    }
+
+    /// A sync whose pull misses what the other device did just before it, as when that came between this sync's fetch
+    /// and its send: its cursor moved past the Hub's newest first
+    func syncPastTheNews(_ f: HubFolder, _ hub: TestHub) async throws -> HubReport {
+        var man = HubManifest.load(f, "inbox")
+        man.cursor = try await hub.client.collections()["inbox"] ?? man.cursor
+        try man.save(f, "inbox")
+        return try await sync(f, hub)
+    }
+
+    func testTakenBackAfterTheMarkReachedTheHub() async throws {
+        let (a, b, hub) = try await two()
+        try await mark(b)
+        _ = try await sync(b, hub)
+        try takeBack(a)
+        let rep = try await sync(a, hub)
+        XCTAssertEqual(rep.revived, [])
+        XCTAssertNil(names(a))
+        try await goneEverywhere(a, b, hub)
+    }
+
+    func testMarkedBeforeTheDeletionReachedIt() async throws {
+        let (a, b, hub) = try await two()
+        try await mark(b)
+        try await mark(b, .archive)
+        try takeBack(a)
+        _ = try await sync(a, hub)
+        let rep = try await sync(b, hub)
+        XCTAssertEqual(rep.revived, [])
+        XCTAssertNil(names(b))
+        try await goneEverywhere(a, b, hub)
+    }
+
+    func testTakenBackWhileUpdatedElsewhere() async throws {
+        let (a, b, hub) = try await two()
+        try put(b, Self.m1, Self.message(files: ["shot.png"]).replacingOccurrences(of: "It built.", with: "Still running")
+            .replacingOccurrences(of: "\"updated\": \"2026-12-02T12:00:00+02:00\"",
+                                  with: "\"updated\": \"2026-12-02T14:00:00+02:00\""))
+        _ = try await sync(b, hub)
+        try takeBack(a)
+        try await goneEverywhere(a, b, hub)
+    }
+
+    func testTakenBackWhileAnUpdateAddedAFile() async throws {
+        // The file the update added isn't fetched into the folder taken back, and goes from the Hub with the rest
+        let (a, b, hub) = try await two()
+        try put(b, Self.m1, Self.message(files: ["q.png", "shot.png"]).replacingOccurrences(
+            of: "\"updated\": \"2026-12-02T12:00:00+02:00\"", with: "\"updated\": \"2026-12-02T14:00:00+02:00\""),
+            files: ["q.png": "PNG2"])
+        _ = try await sync(b, hub)
+        try takeBack(a)
+        _ = try await sync(a, hub)
+        XCTAssertNil(names(a))
+        let left = try await onHub(hub)
+        XCTAssertEqual(left, [])
+        try await goneEverywhere(a, b, hub)
+    }
+
+    func testTakenBackBetweenTheMarksFetchAndSend() async throws {
+        // The phone's send of its mark finds the message deleted on the Hub: put away, not sent back
+        let (a, b, hub) = try await two()
+        try await mark(b)
+        try takeBack(a)
+        _ = try await sync(a, hub)
+        let rep = try await syncPastTheNews(b, hub)
+        XCTAssertEqual(rep.revived, [])
+        XCTAssertNil(names(b))
+        try await goneEverywhere(a, b, hub)
+    }
+
+    func testMarkedBetweenTheDeletionsFetchAndSend() async throws {
+        // The laptop's deletion finds the mark on the Hub: made again on the mark's version, nothing comes back
+        let (a, b, hub) = try await two()
+        try await mark(b)
+        try takeBack(a)
+        _ = try await sync(b, hub)
+        let rep = try await syncPastTheNews(a, hub)
+        XCTAssertEqual(rep.revived, [])
+        XCTAssertNil(names(a))
+        try await goneEverywhere(a, b, hub)
+    }
 }
 
 private actor Writes {

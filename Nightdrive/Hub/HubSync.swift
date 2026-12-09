@@ -23,7 +23,8 @@ struct HubReport: Sendable, Equatable {
 /// - Nothing is deleted because it is missing. A file here the Hub doesn't have is sent; one on the Hub that isn't
 ///   here is fetched, unless the manifest says this device had it and deleted it. Only a tombstone deletes here, and
 ///   only a file unchanged since the last agreement.
-/// - A deletion never wins over an edit.
+/// - A deletion never wins over an edit, unless the rule says its deletion wins (deletionWins: an Inbox message its
+///   sender took back, #4914): then the edit goes, in either order, and the deletion is made on the edit's version.
 /// - Both sides edited: the rule merges them from the agreed version (HubBases), or keeps both.
 /// - A fresh start (the first sync, another Hub, a Hub put back) only adds and merges.
 /// - A rename is a new file and a deletion (Notes: a note's file follows its title). When one side renamed a file and
@@ -186,6 +187,10 @@ actor HubSync {
                         try rule.putAway(path, in: folder)
                         report.deletedHere += 1
                     }
+                } else if m?.h != nil, rule.deletionWins(path) {
+                    // Edited here, deleted on another device: the deletion wins all the same
+                    try rule.putAway(path, in: folder)
+                    report.deletedHere += 1
                 } else if let to = follow(path, m, edit: mine, candidates: madeThere) {
                     // Renamed on another device, edited here: the edit is in the new name, which the push sends
                     try rule.movedAway(path, to: to, in: folder)
@@ -212,8 +217,19 @@ actor HubSync {
                 return
             }
         }
+        if here == nil, m == nil, rule.deletionWins(path), wentWith(path) {
+            // New from another device inside what was deleted here (a file an update added to a message taken back
+            // here): never fetched; agreed at the Hub's version, so the push deletes it there too
+            man.set(path, version: c.version, hash: c.hash)
+            return
+        }
         let st = try await hub.get(name, path)
         if st.deleted || st.version == 0 { return }     // deleted since the list was made: a later page has it
+        if here == nil, m?.h != nil, rule.deletionWins(path) {
+            // Deleted here, edited on another device: the deletion wins, made by the push on the edit's version
+            agreed(path, st.version, st.hash, st.body)
+            return
+        }
         if here == nil, m?.h != nil, follow(path, m, edit: st.body, candidates: madeHere()) != nil {
             // Renamed here, edited on another device: the edit is in the new name; agreed at the Hub's version, the
             // old name's deletion goes with the push
@@ -230,6 +246,20 @@ actor HubSync {
         agreed(path, st.version, st.hash, st.body)
         pulled.append(path)
         if here == nil && m == nil { madeThere.append(path) }
+    }
+
+    /// Puts path away held with the app's own writes (HubEngine.write), so a mark made on the page meanwhile isn't
+    /// written into a folder half gone
+    private func putAwayHeld(_ path: String) throws {
+        HubFolder.changing.lock()
+        defer { HubFolder.changing.unlock() }
+        try rule.putAway(path, in: folder)
+    }
+
+    /// Whether what path goes with (HubRule.goesWith) was here and is deleted here
+    private func wentWith(_ path: String) -> Bool {
+        guard let whole = rule.goesWith(path) else { return false }
+        return man.entry(whole) != nil && localHash(whole) == nil
     }
 
     // MARK: To the Hub
@@ -276,6 +306,13 @@ actor HubSync {
                 if r.changed ?? true { report.sent += 1 }
                 return copies
             } catch HubProblem.conflict(let st) {
+                if st.deleted, m?.h != nil, rule.deletionWins(path) {
+                    // Deleted on another device since the pull, and the deletion wins over this edit
+                    try putAwayHeld(path)
+                    agreed(path, st.version, nil)
+                    report.deletedHere += 1
+                    return copies
+                }
                 if st.deleted || st.version == 0 {
                     // Deleted on the Hub (or a new Hub): the edit wins over the deletion
                     if m?.h != nil && st.deleted { report.revived.append(path) }
@@ -318,6 +355,10 @@ actor HubSync {
             } else if st.version == 0 {
                 man.drop(path)
                 bases.drop(path)
+            } else if rule.deletionWins(path) {
+                // Edited on another device since the pull, and this deletion wins: made again on the edit's version
+                agreed(path, st.version, st.hash, st.body)
+                try await deleteOne(path)
             } else if let to = follow(path, m, edit: st.body, candidates: madeHere()) {
                 // Renamed here, edited on another device since the pull: the edit is in the new name, sent again, and
                 // the old name's deletion made on the edit's version

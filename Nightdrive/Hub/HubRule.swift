@@ -15,7 +15,12 @@ import Foundation
 ///   path's content `old` under another name, or nil (Notes: a note's file follows its title);
 /// - carry(path, to, edit, old): the other side edited path before it knew of the move: put the edit into `to`, false
 ///   when `to` was changed too (then both are kept as without a move);
-/// - movedAway(path, to): path, its content in `to` now, goes here (the default puts it away as a deletion).
+/// - movedAway(path, to): path, its content in `to` now, goes here (the default puts it away as a deletion);
+/// - deletionWins(path): whether path's deletion on one side wins over an edit of it on the other (the sync's rule is
+///   that an edit wins and brings the file back). The default: never;
+/// - goesWith(path): the path whose deletion here takes path with it (an Inbox message's file goes with its
+///   message.json), so a file new from elsewhere isn't fetched into what was deleted here; nil (the default): path goes
+///   on its own.
 ///
 /// The defaults are the cautious ones every app starts from: the other side of a conflict and a deleted file go to
 /// the kept folder (HubFolder), where they wait for a person.
@@ -30,6 +35,8 @@ protocol HubRule: Sendable {
     func moved(_ path: String, old: Data, candidates: [String], in folder: HubFolder) -> String?
     func carry(_ path: String, to: String, edit: Data, old: Data, in folder: HubFolder) -> Bool
     func movedAway(_ path: String, to: String, in folder: HubFolder) throws
+    func deletionWins(_ path: String) -> Bool
+    func goesWith(_ path: String) -> String?
 }
 
 extension HubRule {
@@ -40,6 +47,8 @@ extension HubRule {
     func moved(_ path: String, old: Data, candidates: [String], in folder: HubFolder) -> String? { nil }
     func carry(_ path: String, to: String, edit: Data, old: Data, in folder: HubFolder) -> Bool { false }
     func movedAway(_ path: String, to: String, in folder: HubFolder) throws { try putAway(path, in: folder) }
+    func deletionWins(_ path: String) -> Bool { false }
+    func goesWith(_ path: String) -> String? { nil }
 
     func keepBoth(_ path: String, _ data: Data, in folder: HubFolder) throws -> String? {
         let stamp = Self.stamp.string(from: Date())
