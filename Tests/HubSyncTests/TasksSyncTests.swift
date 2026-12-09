@@ -61,6 +61,7 @@ final class TasksSyncTests: XCTestCase {
         try folder.put("home/icon", "rocket\n")
         try folder.put("home/color", "#C071EBFF\n")
         try folder.put("home/pinned", "2\n")
+        try folder.put("home/place", "3\n")
         try folder.put("home/r.ics", Self.vtodo(["SUMMARY:Ready", "X-NIGHTDRIVE-SESSION:s-1", "X-NIGHTDRIVE-READY:20261202T100000Z",
                                                  "X-NIGHTDRIVE-WAITING:Which?", "X-NIGHTDRIVE-WAITING-AT:20261202T090000Z",
                                                  "X-NIGHTDRIVE-WAITING-BY:4100", "X-NIGHTDRIVE-PLAN-ACCEPTED:20261201T090000Z",
@@ -76,6 +77,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(home["icon"] as? String, "rocket")
         XCTAssertEqual(home["color"] as? String, "#c071eb")
         XCTAssertEqual(home["pinned"] as? Int, 2)
+        XCTAssertEqual(home["place"] as? Int, 3)             // More's order (Nightdrive #4817)
         let tasks = got["tasks"] as! [[String: Any]]
         let r = try XCTUnwrap(tasks.first { $0["uid"] as? String == "r" })
         XCTAssertEqual(r["session"] as? String, "s-1")
@@ -105,6 +107,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(home["name"] as? String, "Home")
         XCTAssertEqual(home["icon"] as? String, "")
         XCTAssertEqual(home["pinned"] as? Int, 0)
+        XCTAssertEqual(home["place"] as? Int, 0)
         XCTAssertEqual(home["archived"] as? Bool, false)
         let tasks = got["tasks"] as! [[String: Any]]
         let a = try XCTUnwrap(tasks.first { $0["uid"] as? String == "a" })

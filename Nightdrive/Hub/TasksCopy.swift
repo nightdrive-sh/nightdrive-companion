@@ -136,18 +136,20 @@ final class TasksCopy: @unchecked Sendable {
         }
     }
 
-    /// A list's icon, colour, place among the pinned and whether it is archived (taskview.look): files in its folder
-    /// beside displayname, which the Hub syncs with it
+    /// A list's icon, colour, place among the pinned or the rest and whether it is archived (taskview.look): files in
+    /// its folder beside displayname, which the Hub syncs with it
     static func look(_ dir: URL) -> [String: Any] {
         let read = { (name: String) in
             String(((try? String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)) ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
         }
         let icon = read("icon"), color = String(read("color").prefix(7)), pinned = read("pinned")
+        let place = read("place")
         let iconOK = !icon.isEmpty && icon.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" }
         let colorOK = color.count == 7 && color.hasPrefix("#") && color.dropFirst().allSatisfy(\.isHexDigit)
         return ["icon": iconOK ? icon : "", "color": colorOK ? color.lowercased() : "",
                 "pinned": ICS.isDigits(pinned) ? Int(pinned) ?? 0 : 0,
+                "place": ICS.isDigits(place) ? Int(place) ?? 0 : 0,
                 "archived": FileManager.default.fileExists(atPath: dir.appendingPathComponent("archived").path)]
     }
 
@@ -182,9 +184,9 @@ final class TasksCopy: @unchecked Sendable {
         }
         let name = { (l: [String: Any]) in (l["name"] as? String ?? "").lowercased() }
         lists.sort { name($0) < name($1) }
-        // A list's look is part of the version: a new icon or colour is a change to read
+        // A list's look is part of the version: a new icon, colour or place is a change to read
         let sig = files.map { "\($0.path)\t\($0.stamp[0])\t\($0.stamp[1])" }.joined(separator: "\n") + "\n" +
-            lists.map { l in ["id", "name", "icon", "color", "pinned", "archived"].map { "\(l[$0] ?? "")" }.joined(separator: "\t") }
+            lists.map { l in ["id", "name", "icon", "color", "pinned", "place", "archived"].map { "\(l[$0] ?? "")" }.joined(separator: "\t") }
                 .joined(separator: "\n")
         let version = String(SHA256.hash(data: Data(sig.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
         if let since, since == version { return ["version": version, "same": true] }
