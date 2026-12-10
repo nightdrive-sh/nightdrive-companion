@@ -93,6 +93,18 @@ final class TasksCopy: @unchecked Sendable {
         return Int(made.timeIntervalSince(Date(timeIntervalSinceReferenceDate: 0)))
     }
 
+    /// 0 high, 1 normal, 2 low: the tier it sorts in before its order among those due together (Tasks' order.rank,
+    /// Nightdrive #4871): X-NIGHTDRIVE-PLACED, where a move on the desktop put it, else its priority's
+    static func rank(_ task: VTodo) -> Int {
+        let tiers = ["high", "normal", "low"]
+        if let i = tiers.firstIndex(of: task.get("X-NIGHTDRIVE-PLACED").trimmingCharacters(in: .whitespaces).lowercased()) {
+            return i
+        }
+        let p = task.get("PRIORITY", "0").trimmingCharacters(in: .whitespaces)
+        let n = ICS.isDigits(p) ? Int(p) ?? 0 : 0
+        return (1...4).contains(n) ? 0 : n >= 6 ? 2 : 1
+    }
+
     /// JSON's null for nil: JSONSerialization takes NSNull, not an Optional
     static func orNull(_ v: Any?) -> Any { v ?? NSNull() }
 
@@ -105,7 +117,7 @@ final class TasksCopy: @unchecked Sendable {
                 "completed": orNull(task.time("COMPLETED")?.text), "kind": kind(task),
                 "number": orNull(ICS.isDigits(num) ? Int(num) : nil), "parent": orNull(parent(task)),
                 "priority": (1...4).contains(n) ? "high" : n >= 6 ? "low" : "", "order": order(task),
-                "created": orNull(task.time("CREATED")?.text)].merging(needs(task)) { a, _ in a }
+                "rank": rank(task), "created": orNull(task.time("CREATED")?.text)].merging(needs(task)) { a, _ in a }
     }
 
     /// What Needs you reads in the task's own file (Nightdrive #4198, taskview.needs): its session's id, why it waits

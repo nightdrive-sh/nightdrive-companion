@@ -114,6 +114,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(a["number"] as? Int, 12)
         XCTAssertEqual(a["kind"] as? String, "bug")
         XCTAssertEqual(a["priority"] as? String, "high")
+        XCTAssertEqual(a["rank"] as? Int, 0)              // before the order in its due group (Nightdrive #4871)
         XCTAssertEqual(a["due"] as? String, "2026-12-03")
         XCTAssertEqual(a["inner"] as? [String: Int], ["open": 1, "done": 0])
         // Needs you's fields from the file (Nightdrive #4198): it waits, since its last change when no time was kept
@@ -159,6 +160,19 @@ final class TasksSyncTests: XCTestCase {
     }
 
     /// Tasks' quick tasks' folder (Nightdrive #4506): synced like a list's, but no list here, its tasks in none
+    /// The tier a task sorts in, as Tasks' order.rank (#4896): its priority's, or where a move on the desktop put it
+    func testRankByPriorityOrWhereAMovePutIt() throws {
+        let folder = tempFolder("iPhone")
+        try folder.put("home/displayname", "Home\n")
+        let cases = ["h": ["PRIORITY:4"], "n": ["PRIORITY:5"], "none": [], "l": ["PRIORITY:9"],
+                     "p": ["PRIORITY:9", "X-NIGHTDRIVE-PLACED:high"], "q": ["PRIORITY:1", "X-NIGHTDRIVE-PLACED:Low"],
+                     "odd": ["PRIORITY:9", "X-NIGHTDRIVE-PLACED:soon"]]
+        for (uid, props) in cases { try folder.put("home/\(uid).ics", Self.vtodo(["SUMMARY:\(uid)"] + props, uid: uid)) }
+        let tasks = TasksCopy(root: folder.files("tasks")).read()["tasks"] as! [[String: Any]]
+        let rank = Dictionary(uniqueKeysWithValues: tasks.map { ($0["uid"] as! String, $0["rank"] as? Int) })
+        XCTAssertEqual(rank, ["h": 0, "n": 1, "none": 1, "l": 2, "p": 0, "q": 2, "odd": 2])
+    }
+
     func testTheQuickFolderIsNoList() async throws {
         let folder = tempFolder("iPhone")
         try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Effort"], uid: "a"))
