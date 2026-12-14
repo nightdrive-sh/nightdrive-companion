@@ -14,6 +14,7 @@ final class DemoProtocol: URLProtocol {
 
     /// The server pings a quiet stream every 15 s; the page opens it again when it hears nothing for 40 (web/api.js)
     private static let pingEvery: TimeInterval = 15
+    private var pings: Timer?
 
     override class func canInit(with request: URLRequest) -> Bool {
         DemoSnapshot.isDemo(request.url)
@@ -35,8 +36,12 @@ final class DemoProtocol: URLProtocol {
             // The state once, then pings, and never finished: the page's stream, as the computer's
             respond(url, 200, ["Content-Type": "text/event-stream", "Cache-Control": "no-cache"])
             client?.urlProtocol(self, didLoad: snapshot.stateEvent(now: Date()))
-            // On this loading thread's run loop, as URLProtocol's client wants (a selector: no closure to send)
-            perform(#selector(ping), with: nil, afterDelay: Self.pingEvery)
+            // On this loading thread's run loop, as URLProtocol's client wants, in every mode it may run in (a selector:
+            // no closure to send across threads)
+            let timer = Timer(timeInterval: Self.pingEvery, target: self, selector: #selector(ping), userInfo: nil,
+                              repeats: true)
+            RunLoop.current.add(timer, forMode: .common)
+            pings = timer
             return
         }
         let a = snapshot.answer(method: method, path: path, query: parts?.percentEncodedQuery, now: Date())
@@ -49,12 +54,12 @@ final class DemoProtocol: URLProtocol {
     }
 
     override func stopLoading() {
-        NSObject.cancelPreviousPerformRequests(withTarget: self)
+        pings?.invalidate()     // on the same thread it was added on: URLProtocol calls both there
+        pings = nil
     }
 
     @objc private func ping() {
         client?.urlProtocol(self, didLoad: DemoSnapshot.ping)
-        perform(#selector(ping), with: nil, afterDelay: Self.pingEvery)
     }
 
     private func respond(_ url: URL, _ status: Int, _ headers: [String: String]) {

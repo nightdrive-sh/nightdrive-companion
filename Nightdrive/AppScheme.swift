@@ -54,7 +54,9 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         }
         let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
         let method = task.request.httpMethod ?? "GET"
-        if TasksAPI.handles(method: method, path: path) {
+        // The demo's computer is all made up (DemoProtocol, #4996): the Hub's copies are the user's own, never its
+        let hub = !DemoSnapshot.isDemo(link.machine)
+        if hub, TasksAPI.handles(method: method, path: path) {
             // The Tasks view: from the app's own copy, synced through the Hub (TasksAPI), the computer on or off
             let body = Self.body(of: task.request)
             Task {
@@ -62,7 +64,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
                                                            body: body)
                 self.answer(task, status, json: json)
             }
-        } else if NotesAPI.handles(method: method, path: path) {
+        } else if hub, NotesAPI.handles(method: method, path: path) {
             // The Notes view: from the app's own copy of ~/Notes, synced through the Hub (NotesAPI)
             let body = Self.body(of: task.request)
             Task {
@@ -70,7 +72,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
                                                                  query: parts.percentEncodedQuery, body: body)
                 self.answer(task, status, body: data, type: type)
             }
-        } else if InboxAPI.handles(method: method, path: path, query: parts.percentEncodedQuery) {
+        } else if hub, InboxAPI.handles(method: method, path: path, query: parts.percentEncodedQuery) {
             // The Inbox view: from the app's own copy of the inbox (InboxAPI); a button and ?as=m4a go on below
             let range = task.request.value(forHTTPHeaderField: "Range")
             Task {
@@ -152,7 +154,9 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         if case .off = link.state {
             link.recheckIfDue()
             // Ask Claude while the computer is off: the Hub's (HubAskAPI, #4422)
-            if HubAskAPI.handles(path: path) { return await hubAsk(task, path: path, query: query) }
+            if HubAskAPI.handles(path: path), !DemoSnapshot.isDemo(link.machine) {
+                return await hubAsk(task, path: path, query: query)
+            }
             return answer(task, 503, json: ["error": "\(link.name) isn't on"])
         }
         var target = URLComponents(url: link.machine, resolvingAgainstBaseURL: false)!
