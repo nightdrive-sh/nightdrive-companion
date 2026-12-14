@@ -34,6 +34,14 @@ struct PlacesView: View {
                     Text("On the computer, Settings › Companion shows its address, or run \(command). Tailscale must be on, here and there, as the same user.")
                         .font(.inter(TypeSize.small))
                 }
+                if DemoProtocol.snapshot != nil, !places.computers.contains(DemoSnapshot.url) {
+                    Section {
+                        Button("Try the demo", systemImage: "sparkles") { choose(demo: DemoSnapshot.url) }
+                    } footer: {
+                        Text("No computer yet? A made-up one, inside the app: its sessions, tasks, notes and music, to look around. Nothing in it is sent anywhere.")
+                            .font(.inter(TypeSize.small))
+                    }
+                }
                 HubSection(places: places, hub: hub)
                 NotificationsSection(push: push)
             }
@@ -93,6 +101,12 @@ struct PlacesView: View {
         }
     }
 
+    /// The demo's computer (DemoProtocol, #4996), added as any computer is: removed the same way
+    private func choose(demo url: URL) {
+        places.add(url)
+        close?()
+    }
+
     private func choose(_ url: URL) {
         places.choose(url)
         close?()
@@ -119,7 +133,8 @@ private struct ComputerRow: View {
             ReachDot(reach: reach)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Places.name(url)).font(.inter(TypeSize.text, .medium))
-                Text(url.host ?? url.absoluteString).font(.mono(TypeSize.small)).foregroundStyle(.secondary)
+                Text(DemoSnapshot.isDemo(url) ? "Made up, in the app" : url.host ?? url.absoluteString)
+                    .font(.mono(TypeSize.small)).foregroundStyle(.secondary)
             }
             Spacer()
             if current { Image(systemName: "checkmark").foregroundStyle(Palette.accent) }

@@ -28,6 +28,10 @@ page (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app add
   note edited here and elsewhere before they synced is kept twice, this device's as "Title (iPhone)", and a note
   renamed on one side and edited on the other keeps the edit under its new name.
 
+- **A demo, with no computer.** *Try the demo* on the computers' screen adds a made-up computer, answered from inside
+  the app (a recording of Companion's demo): sessions, tasks, notes, inbox, calendar and music to look around, and
+  nothing sent anywhere. What would act on a computer says it's the demo. Swipe it away like any computer.
+
 It is in TestFlight for now.
 
 ## Using it

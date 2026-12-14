@@ -18,11 +18,15 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
   microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
   leaves: the sync, the Desktop's stop), `PushCenter`
-  (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch).
+  (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch),
+  `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
+  whose every request a URLProtocol answers from `Demo/companion-demo.json`, so the copy, AppScheme, ComputerLink and
+  push take it as any computer; POSTs get 409 and the page's toast says it's the demo).
 - `Nightdrive/Core/`: the shell's own rules, Foundation only and a package for its tests (#4780): `Machine` (a
   computer's address, and whose origin is the computer's page: the microphone, the speech bridge), `NavigationPolicy`
   (where the web view may go), `AudioTap` (one tap on the microphone at a time: a second `installTap` is an exception
-  Swift can't catch, the app's end).
+  Swift can't catch, the app's end), `DemoSnapshot` (the demo's answers and its times moved to the day it is opened,
+  by the rules of Nightdrive's `config/companion/lib/demosnap.py`: change both together).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
   Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
@@ -89,6 +93,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   home's first frame, the screen filmed and its frames at 0.2 s steps in `build/start-*.png`, a flat (blank) one
   counted; `START_UITEST=1` runs StartUITests after each, `CONFIG=Release` times a release build. It uses a simulator
   of its own ("Nightdrive start", made the first time) in light mode, where a plain launch screen is white.
+- `tools/demo-snapshot.sh` (on Linux): records Companion's demo into `Nightdrive/Demo/companion-demo.json` from
+  Nightdrive's `config/companion` (`$NIGHTDRIVE_COMPANION_WEB`), with a throwaway home. Run it again when the page has
+  changed enough that the demo looks old; Nightdrive's `demosnap_test.py` walks the page from such a snapshot.
 - `tools/mac.sh ./build.sh`: TestFlight: an unsigned archive, signed on export and uploaded with the team's App Store
   Connect API key (ids in the Mac copy's `.env`, git-ignored), with no Apple account in Xcode and the login keychain
   locked (#4405). `tools/signing-check.sh` runs first and fails in one line when the key or the signing is missing.

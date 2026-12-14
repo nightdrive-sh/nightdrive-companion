@@ -66,7 +66,8 @@ final class Places {
 
     /// A computer's short name: the first part of its Tailscale name ("laptop" of laptop.tailnet.ts.net)
     static func name(_ url: URL) -> String {
-        url.host?.split(separator: ".").first.map(String.init) ?? url.absoluteString
+        if DemoSnapshot.isDemo(url) { return "Demo" }
+        return url.host?.split(separator: ".").first.map(String.init) ?? url.absoluteString
     }
 
     private func save() {

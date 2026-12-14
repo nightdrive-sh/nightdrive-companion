@@ -35,6 +35,8 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         config.urlCache = nil
         config.httpCookieStorage = nil
         config.timeoutIntervalForResource = 7 * 24 * 3600     // the event stream stays open as long as the page
+        // The demo's computer is answered in the app (DemoProtocol, #4996): a session of its own lists it itself
+        config.protocolClasses = [DemoProtocol.self] + (config.protocolClasses ?? [])
         // Callbacks on the main queue: ProxyLoad answers the page's task there
         return URLSession(configuration: config, delegate: nil, delegateQueue: .main)
     }()

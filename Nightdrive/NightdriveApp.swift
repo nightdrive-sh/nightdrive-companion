@@ -19,6 +19,8 @@ struct NightdriveApp: App {
         #endif
         HubService.registerBackground()
         PushCenter.shared.start()
+        // The demo's computer, answered from the app (#4996): for URLSession.shared; AppScheme's session lists it too
+        URLProtocol.registerClass(DemoProtocol.self)
     }
 
     var body: some Scene {
