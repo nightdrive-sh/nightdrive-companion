@@ -35,7 +35,7 @@ enum NotesAPI {
                     // Off the main actor: a first read reads every note of the copy
                     let since = q("since")
                     var got = await Task.detached { Box(copy.read(since: since.isEmpty ? nil : since)) }.value.value
-                    got["sync"] = TasksAPI.sync()
+                    got["sync"] = TasksAPI.sync("notes")
                     return json(200, got)
                 }
             }

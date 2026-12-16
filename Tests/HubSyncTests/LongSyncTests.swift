@@ -74,6 +74,10 @@ final class LongSyncTests: XCTestCase {
         let mid = all.filter { $0.syncing && $0.done > 0 && $0.done < $0.total }
         XCTAssertFalse(mid.isEmpty, "no progress while it ran")
         XCTAssertTrue(mid.allSatisfy { $0.total == Self.count })     // the total right from the first page
+        // Which collection it is at, while it pulls: the page holds what it shows of that one (Nightdrive #5239)
+        XCTAssertTrue(mid.allSatisfy { $0.collection == "tasks" })
+        XCTAssertNil(s.collection)
+        XCTAssertNil(all.last?.collection)
     }
 
     /// The Hub stops answering half way (its requests taken, never answered): the sync ends as out of reach within

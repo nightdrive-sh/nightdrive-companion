@@ -11,6 +11,9 @@ struct HubStatus: Sendable, Equatable {
     var reports: [HubReport] = []   // the last sync's, one a collection
     var syncing = false             // a sync runs now
     var done = 0, total = 0         // how far it is (HubProgress): files looked at of those found so far
+    /// The collection a running sync is at now (nil between syncs): the page holds what it shows of that one until
+    /// its pull is through, rather than drawing each file as it comes (TasksAPI.sync, Nightdrive #5239)
+    var collection: String?
 }
 
 /// The app's Hub sync, independent of any view: one at a time, from the copy in `folder` to the Hub at `url` and back
@@ -160,6 +163,8 @@ actor HubEngine {
             let newest = Dictionary(list.map { ($0.name, $0.version) }, uniquingKeysWith: max)
             let files = Dictionary(list.compactMap { c in c.files.map { (c.name, $0) } }, uniquingKeysWith: max)
             for rule in rules {
+                status.collection = rule.name
+                publish(status)
                 let s = HubSync(hub: client, rule: rule, folder: folder, progress: progress)
                 reports.append(try await s.run(server: info.server ?? "", newest: newest[rule.name],
                                                files: files[rule.name]))
@@ -184,6 +189,7 @@ actor HubEngine {
             status.problem = Self.describe(error)
         }
         status.syncing = false
+        status.collection = nil
         let (done, total) = progress.value
         status.done = done
         status.total = total

@@ -46,8 +46,10 @@ enum TasksAPI {
         }
     }
 
-    /// How the sync stands, for the view's line: reachable, offline, noHub or unknown; the changes waiting; the last
-    static func sync() -> [String: Any] {
+    /// How the sync stands, for the view's line: reachable, offline, noHub or unknown; the changes waiting; the last;
+    /// syncing while a sync is at `collection`, whose files then come one by one: the page keeps what it shows of
+    /// them until it is through, so a look meanwhile doesn't draw each step (Nightdrive #5239)
+    static func sync(_ collection: String = "tasks") -> [String: Any] {
         let s = HubService.shared.status
         let reach = switch s.reach {
         case .reachable: "reachable"
@@ -55,7 +57,7 @@ enum TasksAPI {
         case .noHub: "noHub"
         case .unknown: "unknown"
         }
-        return ["reach": reach, "pending": s.pending,
+        return ["reach": reach, "pending": s.pending, "syncing": s.syncing && s.collection == collection,
                 "last": TasksCopy.orNull(s.lastSync.map { Int($0.timeIntervalSince1970 * 1000) }),
                 "problem": TasksCopy.orNull(s.problem)]
     }

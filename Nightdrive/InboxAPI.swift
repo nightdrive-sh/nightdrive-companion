@@ -49,7 +49,7 @@ enum InboxAPI {
                 let listing = InboxCopy.Listing { name in q.first { $0.name == name }?.value }
                 // Off the main actor: a first read reads every message of the copy
                 var got = await Task.detached { InboxBox(copy.list(listing)) }.value.value
-                if got["same"] == nil { got["sync"] = TasksAPI.sync() }
+                if got["same"] == nil { got["sync"] = TasksAPI.sync("inbox") }
                 return json(200, got)
             case 1:
                 return json(200, try copy.show(p[0]))
