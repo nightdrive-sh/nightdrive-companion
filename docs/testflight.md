@@ -25,7 +25,7 @@ The build must have *Try the demo* (DemoProtocol), which the review notes send t
 ### Beta App Description (4000)
 
 ```
-Nightdrive is a desktop for Fedora Linux with Claude Code built in. This app is its companion for iPhone and iPad: your computer's Claude Code sessions, tasks, notes and inbox in your hand, a big dictation button that types on the computer, and buttons for your own actions.
+Nightdrive is a fast, keyboard-driven desktop for Fedora Linux that works hand in hand with Claude Code. This app is its companion for iPhone and iPad: your computer's Claude Code sessions, tasks, notes and inbox in your hand, a big dictation button that types on the computer, and buttons for your own actions.
 
 • Answer Claude's questions and permission requests, write or dictate to a session, stop it
 • Tasks and Notes, also with the computer off (through your own Nightdrive Hub)
