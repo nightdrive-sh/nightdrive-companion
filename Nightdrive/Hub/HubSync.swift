@@ -107,7 +107,7 @@ actor HubSync {
     /// Paths new here since the last agreement (made, or renamed to): read once a sync, before the push agrees on them
     private func madeHere() -> [String] {
         if let madeHereNow { return madeHereNow }
-        let made = HubFolder.scan(folder.files(name), accept: rule.accept).keys.filter { man.entry($0)?.h == nil }.sorted()
+        let made = HubFolder.scan(folder.files(name), accept: rule.accept, hashes: HubHashes(folder, name)).keys.filter { man.entry($0)?.h == nil }.sorted()
         madeHereNow = made
         return made
     }
@@ -265,7 +265,7 @@ actor HubSync {
     // MARK: To the Hub
 
     private func push() async throws {
-        let local = HubFolder.scan(folder.files(name), accept: rule.accept)
+        let local = HubFolder.scan(folder.files(name), accept: rule.accept, hashes: HubHashes(folder, name))
         if madeHereNow == nil { madeHereNow = local.keys.filter { man.entry($0)?.h == nil }.sorted() }
         bases.fill(man, local) { read($0) }
         let (changed, gone) = man.pending(local)
@@ -406,6 +406,7 @@ actor HubSync {
     /// The changes made here that wait for the Hub, counted without it, for the status (HubManifest.waiting)
     static func pending(_ rule: any HubRule, in folder: HubFolder) -> Int {
         let man = HubManifest.load(folder, rule.name)
-        return man.waiting(HubFolder.scan(folder.files(rule.name), accept: rule.accept))
+        return man.waiting(HubFolder.scan(folder.files(rule.name), accept: rule.accept,
+                                          hashes: HubHashes(folder, rule.name)))
     }
 }

@@ -106,14 +106,50 @@ actor HubEngine {
         changedHere()
     }
 
+    /// A change written: the sync is woken at once, and the count of what waits follows once it is made, off the
+    /// actor. Counted here it held every write (a new task's Add on the page) behind a scan of every collection
+    /// (Nightdrive #5387); several writes in a row are counted once more after the one under way.
     private func changedHere() {
-        status.pending = pendingCount()
-        publish(status)
         kick()
+        if recounting {
+            recountAgain = true
+            return
+        }
+        recounting = true
+        Task { await self.recount() }
+    }
+
+    private var recounting = false
+    private var recountAgain = false
+
+    private func recount() async {
+        repeat {
+            recountAgain = false
+            if let n = await countPending() {
+                status.pending = n
+                publish(status)
+            }
+        } while recountAgain
+        recounting = false
     }
 
     func pendingCount() -> Int {
         rules.reduce(0) { $0 + HubSync.pending($1, in: folder) }
+    }
+
+    private var counts = 0          // counts started, so one that ends after a later one is dropped
+    private var countShown = 0      // the count whose answer the status has
+
+    /// pendingCount off the actor, so a write meanwhile doesn't wait for its scan; nil when a count started after it
+    /// has answered already (it would put an older number back)
+    private func countPending() async -> Int? {
+        counts += 1
+        let mine = counts
+        let folder = folder, rules = rules
+        let n = await Task.detached { rules.reduce(0) { $0 + HubSync.pending($1, in: folder) } }.value
+        guard mine > countShown else { return nil }
+        countShown = mine
+        return n
     }
 
     // MARK: Syncing
@@ -193,7 +229,7 @@ actor HubEngine {
         let (done, total) = progress.value
         status.done = done
         status.total = total
-        status.pending = pendingCount()
+        if let n = await countPending() { status.pending = n }
         publish(status)
     }
 

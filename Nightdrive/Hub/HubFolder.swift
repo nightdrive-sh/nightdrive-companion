@@ -7,6 +7,7 @@ import Foundation
 /// ROOT/files/<collection>/<path>       the copy: what the app reads and writes (Tasks' list/task.ics)
 /// ROOT/state/<collection>.json         the manifest: what this device last agreed with the Hub on (HubManifest)
 /// ROOT/state/base/<collection>/<path>  the agreed content of files the app merges (HubBases)
+/// ROOT/state/hashes/<collection>.json  the big files' hashes as last scanned, by their stat (HubHashes)
 /// ROOT/kept/conflicts|trash/<collection>/<path>   a side that lost a conflict, a file deleted elsewhere: never lost
 /// ```
 ///
@@ -101,7 +102,9 @@ struct HubFolder: Sendable {
     /// [path: hash] of the files under `dir` that `accept` takes. Hidden files and folders are left out (a half-written
     /// temporary, `.DS_Store`: the Hub refuses such names anyway), and links too: a link would send what it points to.
     /// Names are given in NFC, the Hub's form (HubNames.normalized).
-    static func scan(_ dir: URL, accept: (String) -> Bool) -> [String: String] {
+    /// With `hashes`, a big file's hash comes from the last scan while its stat is the same (HubHashes), and the scan's
+    /// are kept for the next.
+    static func scan(_ dir: URL, accept: (String) -> Bool, hashes: HubHashes? = nil) -> [String: String] {
         var out: [String: String] = [:]
         let fm = FileManager.default
         func walk(_ url: URL, _ rel: String) {
@@ -114,12 +117,13 @@ struct HubFolder: Sendable {
                       let type = attrs[.type] as? FileAttributeType else { continue }
                 if type == .typeDirectory {
                     walk(child, path)
-                } else if type == .typeRegular, accept(path), let h = hash(of: child) {
+                } else if type == .typeRegular, accept(path), let h = hashes?.hash(path, child) ?? hash(of: child) {
                     out[path] = h       // gone between the listing and the read: the next sync sees it
                 }
             }
         }
         walk(dir, "")
+        hashes?.save()
         return out
     }
 }
