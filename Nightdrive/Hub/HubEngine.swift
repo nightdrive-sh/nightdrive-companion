@@ -61,10 +61,11 @@ actor HubEngine {
         guard url != self.url else { return }
         // Another Hub is another server id: each collection's manifest starts fresh with it (HubManifest.start)
         self.url = url
-        status = HubStatus(reach: url == nil ? .noHub : .unknown, pending: pendingCount())
+        // The count as it was until the recount answers: counted here, on the app's start, it held the first writes
+        status = HubStatus(reach: url == nil ? .noHub : .unknown, pending: status.pending)
         status.syncing = running != nil
         publish(status)
-        kick()
+        changedHere()
     }
 
     // MARK: The copy
@@ -106,8 +107,8 @@ actor HubEngine {
         changedHere()
     }
 
-    /// A change written: the sync is woken at once, and the count of what waits follows once it is made, off the
-    /// actor. Counted here it held every write (a new task's Add on the page) behind a scan of every collection
+    /// A change written (or another Hub): the sync is woken at once, and the count of what waits follows once it is
+    /// made, off the actor. Counted here it held every write (a new task's Add on the page) behind a scan of every collection
     /// (Nightdrive #5387); several writes in a row are counted once more after the one under way.
     private func changedHere() {
         kick()
@@ -178,8 +179,12 @@ actor HubEngine {
 
     private func syncOnce() async {
         guard let url else {
-            status = HubStatus(reach: .noHub, pending: pendingCount())
+            status = HubStatus(reach: .noHub, pending: status.pending)
             publish(status)
+            if let n = await countPending() {
+                status.pending = n
+                publish(status)
+            }
             return
         }
         var client = HubClient(base: url, session: session, timeout: timeout)
@@ -229,8 +234,11 @@ actor HubEngine {
         let (done, total) = progress.value
         status.done = done
         status.total = total
-        if let n = await countPending() { status.pending = n }
-        publish(status)
+        publish(status)         // the sync's end said at once, the count of what still waits after it
+        if let n = await countPending() {
+            status.pending = n
+            publish(status)
+        }
     }
 
     private func tick(_ progress: HubProgress) async {

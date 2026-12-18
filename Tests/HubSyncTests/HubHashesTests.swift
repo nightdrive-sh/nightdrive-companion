@@ -72,4 +72,18 @@ final class HubHashesTests: XCTestCase {
         let waiting = await engine.pendingCount()
         XCTAssertEqual(waiting, 1)
     }
+
+    /// The app's start sets the Hub: its count follows too, rather than holding the first writes behind it
+    func testSetURLCountsAfter() async throws {
+        let folder = tempFolder()
+        try folder.put("work/a.ics", "made before the start")
+        try folder.put("work/b.ics", "and another")
+        let seen = expectation(description: "pending 2 published")
+        seen.assertForOverFulfill = false
+        let engine = HubEngine(folder: folder, rules: [rule], url: nil, publish: { s in
+            if s.pending == 2 { seen.fulfill() }
+        })
+        await engine.setURL(URL(string: "http://127.0.0.1:9")!)
+        await fulfillment(of: [seen], timeout: 5)
+    }
 }

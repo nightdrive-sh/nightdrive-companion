@@ -5,9 +5,12 @@ import Foundation
 /// counts the changes waiting with a scan of every collection, and a sync scans each too: hashing the copy whole each
 /// time, Tasks' attachments and the Inbox's pictures (two gigabytes on a phone), held a new task's Add for seconds
 /// (Nightdrive #5387). A small file is hashed every time, which costs little and can't be fooled. The stat is taken
-/// before the read, so a file written meanwhile differs from its entry next time and is hashed again.
+/// before the read, so a file written meanwhile differs from its entry next time and is hashed again; any write
+/// changes the file's ctime, and the copy's atomic writes its inode too.
+/// The computer keeps files of 1 MiB and up; here 64 KiB and up, as most of a phone's copy is pictures under 1 MiB
+/// (the Inbox's 200–900 KB): at 1 MiB a scan still read 1.2 GB, at 64 KiB some 40 MB.
 final class HubHashes {
-    static let cached: Int64 = 1 << 20      // bytes: a file this big or bigger has its hash kept by its stat
+    static let cached: Int64 = 1 << 16      // bytes: a file this big or bigger has its hash kept by its stat
 
     struct Entry: Codable, Equatable {
         let key: [Int64]                    // size, modified and changed (ns), inode
