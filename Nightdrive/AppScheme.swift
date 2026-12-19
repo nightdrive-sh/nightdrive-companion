@@ -11,6 +11,7 @@ import WebKit
 /// - `/api/tasks` and `/api/tasks/add|edit|attach`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
 ///   are the Notes view's `/api/notes…` (NotesAPI) and the Inbox view's `/api/inbox…` but a button's press and
 ///   `?as=m4a` (InboxAPI);
+/// - `/api/recorder…`, the Recorder view's, is the app's own, Hub or not (RecorderAPI, #5511);
 /// - `/api/ask…`, Ask Claude's, goes to the Hub's Ask Claude instead while the computer is off and a Hub is set
 ///   (HubAskAPI, #4422);
 /// - `GET /app/info` is the app's own answer: `{ web, host, seen }`, the copy's version (the page compares it with the
@@ -77,6 +78,15 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             let range = task.request.value(forHTTPHeaderField: "Range")
             Task {
                 let a = await InboxAPI.answer(method: method, path: path, query: parts.percentEncodedQuery, range: range)
+                self.answer(task, a.status, body: a.body, type: a.type, headers: a.headers)
+            }
+        } else if hub, RecorderAPI.handles(method: method, path: path) {
+            // The Recorder view: the recordings made here and the transcripts that came back (RecorderAPI, #5511),
+            // with or without a Hub; with none, they go to this computer (RecorderSender)
+            RecorderSender.shared.computer = link.machine
+            let range = task.request.value(forHTTPHeaderField: "Range")
+            Task {
+                let a = await RecorderAPI.answer(method: method, path: path, range: range)
                 self.answer(task, a.status, body: a.body, type: a.type, headers: a.headers)
             }
         } else if path.hasPrefix("/api/") {

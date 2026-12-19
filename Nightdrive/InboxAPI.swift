@@ -69,8 +69,8 @@ enum InboxAPI {
     }
 
     /// The file whole (200) or the range asked for (206); 416 past its end. iOS's <audio> and <video> play nothing
-    /// without ranges. Mapped, not read: a video's first probe asks for two bytes
-    private static func file(_ url: URL, type: String, range: String?) throws -> Answer {
+    /// without ranges. Mapped, not read: a video's first probe asks for two bytes. Recorder's sound too (RecorderAPI)
+    static func file(_ url: URL, type: String, range: String?) throws -> Answer {
         let data = try Data(contentsOf: url, options: .alwaysMapped)
         let span: (Int, Int)?
         do {

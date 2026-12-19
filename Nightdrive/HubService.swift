@@ -29,7 +29,9 @@ final class HubService {
         let (stream, out) = AsyncStream<HubStatus>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let device = UIDevice.current.model
         engine = HubEngine(folder: .appDefault(device: device), rules: [TasksRule(device: device), NotesRule(device: device),
-                                                                  InboxRule(), SnapshotRule()], url: nil,
+                                                                  InboxRule(), SnapshotRule(),
+                                                                  RecorderInRule(device: RecorderAPI.deviceID),
+                                                                  RecorderTextRule()], url: nil,
                            publish: { out.yield($0) })
         Task { [weak self] in
             for await s in stream { self?.status = s }

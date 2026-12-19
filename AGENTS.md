@@ -19,7 +19,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
   leaves: the sync, the Desktop's stop), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch),
-  `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
+  `PhoneRecorder` + `RecorderBridge` (the app's own recorder for the page's Recorder view, bridge 6, Nightdrive #5511: AAC, the audio background mode so it records locked), `RecorderAPI` (the page's `/api/recorder…` from the recordings made here, Hub or not) + `RecorderSender` (with no Hub, a recording posted to the computer's `/api/recorder/upload` and its transcript fetched back), `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
   whose every request a URLProtocol answers from `Demo/companion-demo.json`, so the copy, AppScheme, ComputerLink and
   push take it as any computer; POSTs get 409 and the page's toast says it's the demo).
 - `Nightdrive/Core/`: the shell's own rules, Foundation only and a package for its tests (#4780): `Machine` (a
@@ -29,7 +29,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   by the rules of Nightdrive's `config/companion/lib/demosnap.py`: change both together).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
-  Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. The copy is plain files
+  Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. `RecorderRules` (`recorder-in`, this device's folder only; `recorder`'s transcripts only) and `RecorderCopy` (the recordings made here, their state on the way) are Recorder's (Nightdrive #5511). The copy is plain files
   under Application Support/Hub (`HubFolder`), and the queue of outgoing changes is the copy against its manifest.
   Keep files ~200–400 lines, plan a new feature in small files from the start.
 - `Nightdrive/Desktop/`: the computer's screen (#4363, Nightdrive #3185's contract), opened by the page's Desktop card

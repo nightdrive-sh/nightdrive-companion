@@ -26,6 +26,7 @@ struct CompanionWebView: UIViewRepresentable {
         let navigation: WebNavigation
         let permission: MicrophonePermission
         let speech: SpeechBridge
+        let recorder: RecorderBridge
         var attempt = 0
         weak var web: WKWebView?
         /// The page has loaded (its modules, and so its listeners, are there)
@@ -60,6 +61,7 @@ struct CompanionWebView: UIViewRepresentable {
             navigation = WebNavigation(machine: machine, start: start, failed: failed)
             permission = MicrophonePermission(machine: machine)
             speech = SpeechBridge(machine: machine, remote: remote, settings: settings)
+            recorder = RecorderBridge(machine: machine)
             navigation.finished = { [weak self] in
                 self?.loaded = true
                 self?.open()
@@ -82,6 +84,8 @@ struct CompanionWebView: UIViewRepresentable {
         // Native dictation for the page's hold-to-talk buttons (web/speech.js takes it over the browser's own)
         context.coordinator.speech.desktop = desktop
         context.coordinator.speech.install(in: config)
+        // The app's recorder for the Recorder view (bridge 6, #5511)
+        context.coordinator.recorder.install(in: config)
         #if DEBUG
         DebugProbe.install(in: config)
         DebugStartProbe.install(in: config)

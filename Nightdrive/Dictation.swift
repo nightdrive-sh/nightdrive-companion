@@ -138,7 +138,10 @@ final class Dictation {
         stopAudio()
         task = nil
         request = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Not while the app's recorder has it (#5511): deactivated, the session would stop that recording
+        if !PhoneRecorder.shared.busy {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         report?(.ended)
     }
 

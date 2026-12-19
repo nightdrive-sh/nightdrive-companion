@@ -16,10 +16,14 @@ import UIKit
 ///
 /// Version 5 (Nightdrive #4363): `desktop()`, the page's Desktop card opening the app's view of the computer's screen (DesktopView).
 ///
+/// Version 6 (Nightdrive #5511): `recorder`, the app's own recorder (PhoneRecorder) for the Recorder view: `start()`,
+/// `pause()`, `resume()`, `save()`, `look()`, posted to `nightdriveRecorder` (RecorderBridge); its state comes back as
+/// the window's `nightdrive-recorder` event.
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 5
+    static let version = 6
 
     @MainActor static var source: String { """
     (() => {
@@ -71,9 +75,13 @@ enum SpeechBridgeScript {
       const microphone = wanted => handler.postMessage({ id: 0, op: "microphone", wanted: wanted === true });
       const settings = () => handler.postMessage({ id: 0, op: "settings" });
       const desktop = () => handler.postMessage({ id: 0, op: "desktop" });
+      const rec = window.webkit?.messageHandlers?.nightdriveRecorder;
+      const say = op => () => rec?.postMessage({ op });
+      const recorder = rec ? Object.freeze({ start: say("start"), pause: say("pause"), resume: say("resume"),
+                                             save: say("save"), look: say("look") }) : undefined;
 
       window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
-                                          SpeechRecognition, microphone, settings, desktop,
+                                          SpeechRecognition, microphone, settings, desktop, recorder,
                                           _speech: event });
     })();
     """ }
