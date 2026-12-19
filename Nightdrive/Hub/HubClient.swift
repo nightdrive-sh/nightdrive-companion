@@ -6,6 +6,8 @@ struct HubFileState: Sendable, Equatable {
     var hash: String?
     var deleted = false
     var body = Data()
+    /// A 409's version whose content the Hub has lost (Hub-Damaged): no body, nothing to merge with
+    var damaged = false
 }
 
 /// One entry of a changes answer: a path's state now (protocol.md › Changes)
@@ -54,6 +56,9 @@ struct HubClient: Sendable {
     let base: URL
     /// The id every answer must carry; nil until info() has told it
     var server: String?
+    /// The most the Hub takes in one piece of an upload (Info's `uploads.chunk`), nil for a Hub that takes whole
+    /// writes only (protocol.md › Big files); set with server from info()
+    var chunk: Int?
     let session: URLSession
     /// Each request's timeout: a Hub that stops answering mid-sync (a phone's VPN gone dark) ends the sync this long
     /// after, as out of reach. Shorter in the tests
@@ -136,7 +141,8 @@ struct HubClient: Sendable {
     static func state(_ http: HTTPURLResponse, _ body: Data) -> HubFileState {
         HubFileState(version: Int(http.value(forHTTPHeaderField: "Hub-Version") ?? "") ?? 0,
                      hash: http.value(forHTTPHeaderField: "Hub-Hash"),
-                     deleted: http.value(forHTTPHeaderField: "Hub-Deleted") == "1", body: body)
+                     deleted: http.value(forHTTPHeaderField: "Hub-Deleted") == "1", body: body,
+                     damaged: http.value(forHTTPHeaderField: "Hub-Damaged") == "1")
     }
 
     /// Segment by segment, every character but the unreserved ones escaped (protocol.md › Requests)
@@ -157,6 +163,8 @@ struct HubClient: Sendable {
         let name: String?
         let `protocol`: Int?
         let server: String?
+        let uploads: Uploads?
+        struct Uploads: Decodable, Sendable { let chunk: Int? }
     }
 
     func info() async throws -> Info {

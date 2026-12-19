@@ -15,6 +15,7 @@ final class RecorderSyncTests: XCTestCase {
         var client = hub.client
         let info = try await client.info()
         client.server = info.server
+        client.chunk = info.uploads?.chunk
         let newest = try await client.collections()
         return try await HubSync(hub: client, rule: rule, folder: folder).run(server: info.server!, newest: newest[rule.name])
     }

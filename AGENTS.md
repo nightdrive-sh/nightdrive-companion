@@ -29,7 +29,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   by the rules of Nightdrive's `config/companion/lib/demosnap.py`: change both together).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
   `Tests/`): a port of Nightdrive's `config/hub/lib` (client, manifest, sync, fresh, bases, the rules) against the
-  Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. `RecorderRules` (`recorder-in`, this device's folder only; `recorder`'s transcripts only) and `RecorderCopy` (the recordings made here, their state on the way) are Recorder's (Nightdrive #5511). The copy is plain files
+  Hub's `docs/protocol.md`. Keep its rules the same as the Python's: change both together. `RecorderRules` (`recorder-in`, this device's folder only; `recorder`'s transcripts only) and `RecorderCopy` (the recordings made here, their state on the way) are Recorder's (Nightdrive #5511). `HubUpload` sends a file over 16 MiB in pieces (protocol.md › Big files, Nightdrive's transfer.py, #5516): a Hub without `uploads` takes up to 64 MiB whole, a bigger file waits (`too_large`). The copy is plain files
   under Application Support/Hub (`HubFolder`), and the queue of outgoing changes is the copy against its manifest.
   Keep files ~200–400 lines, plan a new feature in small files from the start.
 - `Nightdrive/Desktop/`: the computer's screen (#4363, Nightdrive #3185's contract), opened by the page's Desktop card

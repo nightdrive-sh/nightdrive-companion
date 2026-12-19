@@ -48,6 +48,8 @@ actor HubSync {
     let folder: HubFolder
     let allowDeletes: Bool
     let progress: HubProgress?
+    /// Bytes: a file over this goes in pieces (HubUpload), and the most a piece is; smaller in the tests
+    let big: Int, piece: Int
     private var man: HubManifest
     private var unsaved = 0, savedAt = Date()
     private let bases: HubBases
@@ -56,8 +58,11 @@ actor HubSync {
     private var madeThere: [String] = []        // of those, the ones new to this device: where a rename elsewhere went
     private var madeHereNow: [String]?          // paths new here since the last sync: where a rename here went
 
-    init(hub: HubClient, rule: any HubRule, folder: HubFolder, allowDeletes: Bool = false, progress: HubProgress? = nil) {
+    init(hub: HubClient, rule: any HubRule, folder: HubFolder, allowDeletes: Bool = false, progress: HubProgress? = nil,
+         big: Int = HubUpload.big, piece: Int = HubUpload.piece) {
         self.hub = hub
+        self.big = big
+        self.piece = piece
         self.rule = rule
         self.folder = folder
         self.allowDeletes = allowDeletes
@@ -293,11 +298,15 @@ actor HubSync {
     private func pushOne(_ path: String, _ hash: String) async throws -> [String] {
         let m = man.entry(path)
         var base = m?.v ?? 0, h = hash
-        guard var data = read(path), HubFolder.hash(data) == h else { return [] }   // changed since the scan
         guard HubNames.isPath(path) else {
             report.skipped[path] = "bad_name"
             return []
         }
+        if let size = fileSize(path), size > big && hub.chunk != nil || size > HubUpload.wholeMax {
+            try await pushBig(path, h, size: size)
+            return []
+        }
+        guard var data = read(path), HubFolder.hash(data) == h else { return [] }   // changed since the scan
         var copies: [String] = []
         for _ in 0..<3 {
             do {
@@ -337,6 +346,51 @@ actor HubSync {
             }
         }
         return copies
+    }
+
+    private func fileSize(_ path: String) -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: url(path).path)[.size] as? NSNumber)?.intValue
+    }
+
+    /// Sends one big file in pieces (HubUpload), as Nightdrive's sync_big.py push_big: never merged (a recording
+    /// doesn't change once made), and never held in memory. A deletion on the Hub doesn't win over it. When the Hub
+    /// has another file of the name, this one stays here, said in the status (`conflict`): the only big files here are
+    /// this device's own recordings, under names of their own (RecorderInRule), so it isn't worth fetching the Hub's
+    /// hundreds of MB to keep both.
+    private func pushBig(_ path: String, _ hash: String, size: Int) async throws {
+        guard hub.chunk != nil else {
+            report.skipped[path] = "too_large"      // a Hub from before uploads: it waits until the Hub is updated
+            return
+        }
+        let m = man.entry(path)
+        var base = m?.v ?? 0
+        for _ in 0..<3 {
+            do {
+                let r = try await HubUpload.send(hub, name, path, file: url(path), size: size, base: base, hash: hash,
+                                                 piece: piece)
+                agreed(path, r.version, hash)
+                if r.changed ?? true { report.sent += 1 }
+                return
+            } catch is HubUpload.Changed {
+                return      // changed while it was sent: the next sync sends it as it is then
+            } catch HubProblem.conflict(let st) {
+                if st.deleted || st.version == 0 || st.damaged {
+                    // Deleted on the Hub (or a new Hub, or its content lost there): this one goes on its version
+                    if m?.h != nil && st.deleted { report.revived.append(path) }
+                    base = st.version
+                    continue
+                }
+                if st.hash == hash {
+                    agreed(path, st.version, hash)
+                    return
+                }
+                report.skipped[path] = "conflict"
+                return
+            } catch HubProblem.hub(status: let status, code: let code, message: _) where status == 400 || status == 413 {
+                report.skipped[path] = code
+                return
+            }
+        }
     }
 
     private func deleteOne(_ path: String) async throws {

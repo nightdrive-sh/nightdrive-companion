@@ -200,6 +200,7 @@ actor HubEngine {
         do {
             let info = try await client.info()
             client.server = info.server
+            client.chunk = info.uploads?.chunk
             let list = try await client.collectionList()
             let newest = Dictionary(list.map { ($0.name, $0.version) }, uniquingKeysWith: max)
             let files = Dictionary(list.compactMap { c in c.files.map { (c.name, $0) } }, uniquingKeysWith: max)

@@ -56,8 +56,19 @@ struct HubFolder: Sendable {
         return try? Data(contentsOf: url)
     }
 
+    /// The file's hash, read a piece at a time: a recording is hundreds of MB, never held whole (#5516)
     static func hash(of url: URL) -> String? {
-        read(url).map(hash)
+        var dir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &dir), !dir.boolValue,
+              let f = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? f.close() }
+        var sha = SHA256()
+        do {
+            while let piece = try f.read(upToCount: 1 << 20), !piece.isEmpty { sha.update(data: piece) }
+        } catch {
+            return nil
+        }
+        return sha.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Held while a file of the copy is looked at and then written: the sync's write of the Hub's content (HubSync)
