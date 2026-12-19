@@ -85,10 +85,11 @@ final class RecorderCopy: @unchecked Sendable {
         try FileManager.default.moveItem(at: made, to: file(name, ".m4a"))
         var meta = Meta(seconds: seconds, made: date.timeIntervalSince1970)
         try saveMeta(name, meta)
-        if hub {
-            try await write(outboxPath(name), Data(contentsOf: file(name, ".m4a"), options: .mappedIfSafe))
+        // Kept from here on: a queue that refused it (a full disk) is tried again by settle, never said lost
+        if hub, let data = try? Data(contentsOf: file(name, ".m4a"), options: .mappedIfSafe),
+           (try? await write(outboxPath(name), data)) != nil {
             meta.hub = true
-            try saveMeta(name, meta)
+            try? saveMeta(name, meta)
         }
         return name
     }

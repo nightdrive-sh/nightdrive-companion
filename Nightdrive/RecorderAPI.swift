@@ -19,10 +19,13 @@ enum RecorderAPI {
 
     static let copy: RecorderCopy = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let kind = UIDevice.current.model.filter { $0.isLetter || $0.isNumber || $0 == " " }
+        // The kind and its id's first letters ("iPhone 3f2a"): two iPhones recording in the same minute get names of
+        // their own, so a computer never takes one for the other and each finds its own transcript
+        let kind = UIDevice.current.model.filter { $0.isLetter || $0.isNumber }
+        let tag = deviceID.split(separator: "-").last.map { String($0.prefix(4)) } ?? ""
         return RecorderCopy(root: support.appendingPathComponent("Recordings", isDirectory: true),
                             folder: HubService.shared.engine.folder, deviceID: deviceID,
-                            deviceName: kind.isEmpty ? "Phone" : kind)
+                            deviceName: "\(kind.isEmpty ? "Phone" : kind) \(tag)")
     }()
 
     static var hub: Bool { HubService.shared.hubURL != nil }
@@ -53,6 +56,8 @@ enum RecorderAPI {
         do {
             switch p.count {
             case 0:
+                // One the app didn't live to save shows up as soon as the list is looked at (PhoneRecorder.rescue)
+                await PhoneRecorder.shared.rescue(copy.root.appendingPathComponent(".recording.m4a"))
                 await copy.settle(hub: hub, write: write)
                 if !hub { RecorderSender.shared.kick() }
                 return json(200, ["recordings": copy.list(), "installed": true])

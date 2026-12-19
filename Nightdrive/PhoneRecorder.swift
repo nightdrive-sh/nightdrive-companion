@@ -80,7 +80,7 @@ final class PhoneRecorder: NSObject {
             let dir = RecorderAPI.copy.root
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent(".recording.m4a")      // hidden: not one of the list's until saved
-            try? FileManager.default.removeItem(at: url)
+            await rescue(url)
             let r = try AVAudioRecorder(url: url, settings: Self.settings)
             r.isMeteringEnabled = true
             guard r.record() else { throw RecorderError.wouldNotStart }
@@ -130,12 +130,32 @@ final class PhoneRecorder: NSObject {
                                                write: RecorderAPI.write)
                 RecorderSender.shared.kick()
             } catch {
-                self.error = "It wasn't kept: \(error.localizedDescription)"
+                // The file stays as .recording.m4a: the next Record (rescue) keeps it
+                self.error = "It wasn't saved yet: \(error.localizedDescription). It is kept, and saved at the next Record."
             }
         } else {
             try? FileManager.default.removeItem(at: file)
         }
         tell()
+    }
+
+    /// A recording the app didn't live to save (killed while paused in the background, a crash): kept as a recording
+    /// when it still plays, else moved aside to "Cut off" in the recordings' folder, never deleted (Nightdrive #5511)
+    func rescue(_ url: URL) async {
+        guard state == .idle, FileManager.default.fileExists(atPath: url.path) else { return }
+        let asset = AVURLAsset(url: url)
+        let seconds = (try? await asset.load(.duration).seconds) ?? 0
+        let made = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
+        if seconds.isFinite, seconds >= Self.shortest,
+           (try? await RecorderAPI.copy.add(url, seconds: seconds, at: made, hub: RecorderAPI.hub,
+                                            write: RecorderAPI.write)) != nil {
+            RecorderSender.shared.kick()
+            return
+        }
+        let aside = RecorderAPI.copy.root.appendingPathComponent("Cut off", isDirectory: true)
+        try? FileManager.default.createDirectory(at: aside, withIntermediateDirectories: true)
+        let stamp = Int(made.timeIntervalSince1970)
+        try? FileManager.default.moveItem(at: url, to: aside.appendingPathComponent("recording-\(stamp).m4a"))
     }
 
     private func interrupted() {
