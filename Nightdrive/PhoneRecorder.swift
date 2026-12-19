@@ -1,13 +1,13 @@
 import AVFoundation
 import UIKit
 
-/// The app's own recorder (Nightdrive #5511), the page's Record, Pause, Go on and Save through RecorderBridge: AAC in
-/// an m4a, mono at 64 kbit/s (about half a megabyte a minute, where the desktop's 48 kHz WAV is 5.5), which the
+/// The app's own recorder (Nightdrive #5511), the page's Record, Pause, Go on and Save through RecorderBridge: AAC,
+/// recorded as ADTS so a cut-off recording still plays and saved as an m4a (RecordingFile, #5514), mono at 64 kbit/s (about half a megabyte a minute, where the desktop's 48 kHz WAV is 5.5), which the
 /// computer converts for Recorder. Native, as a page can't record in the background: with the audio background mode
 /// (Info.plist) it goes on with the screen locked or another app in front.
 ///
 /// - A call or Siri (the session's interruption) pauses it; Go on carries on in the same file, as the desktop's does.
-/// - Save closes the file and hands it to RecorderCopy, named by when it began, which keeps it and sends it on (the
+/// - Save closes the file, makes it an m4a and hands it to RecorderCopy, named by when it began, which keeps it and sends it on (the
 ///   Hub's queue, or RecorderSender to the computer).
 /// - Its state goes to `changed` at each step and four times a second while it records: the page's time and level.
 @MainActor
@@ -37,6 +37,9 @@ final class PhoneRecorder: NSObject {
     private var file: URL?
     private var timer: Timer?
     private var error = ""
+    /// Save's m4a under way: the live file is still read, so neither Record nor a rescue may touch it
+    private var saving = false
+    private var rescuing: Task<Void, Never>?
     /// Every snapshot, for the page (RecorderBridge)
     var changed: (Snapshot) -> Void = { _ in }
 
@@ -68,7 +71,7 @@ final class PhoneRecorder: NSObject {
     }
 
     func start() async {
-        guard state == .idle else { return tell() }
+        guard state == .idle, !saving else { return tell() }
         guard await AVAudioApplication.requestRecordPermission() else {
             error = "Nightdrive may not use the microphone: allow it in Settings › Nightdrive."
             return tell()
@@ -79,8 +82,9 @@ final class PhoneRecorder: NSObject {
             try session.setActive(true)
             let dir = RecorderAPI.copy.root
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let url = dir.appendingPathComponent(".recording.m4a")      // hidden: not one of the list's until saved
-            await rescue(url)
+            await rescue()
+            let url = dir.appendingPathComponent(RecordingFile.live)
+            guard state == .idle, !saving else { return tell() }    // pressed twice while the rescue ran
             let r = try AVAudioRecorder(url: url, settings: Self.settings)
             r.isMeteringEnabled = true
             guard r.record() else { throw RecorderError.wouldNotStart }
@@ -116,7 +120,7 @@ final class PhoneRecorder: NSObject {
     }
 
     func save() async {
-        guard state != .idle, let recorder, let file else { return tell() }
+        guard state != .idle, !saving, let recorder, let file else { return tell() }
         let seconds = recorder.currentTime
         recorder.stop()
         stopTicking()
@@ -124,38 +128,76 @@ final class PhoneRecorder: NSObject {
         self.file = nil
         state = .idle
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        if seconds >= Self.shortest {
-            do {
-                try await RecorderAPI.copy.add(file, seconds: seconds, at: began, hub: RecorderAPI.hub,
-                                               write: RecorderAPI.write)
-                RecorderSender.shared.kick()
-            } catch {
-                // The file stays as .recording.m4a: the next Record (rescue) keeps it
-                self.error = "It wasn't saved yet: \(error.localizedDescription). It is kept, and saved at the next Record."
-            }
-        } else {
+        guard seconds >= Self.shortest else {
             try? FileManager.default.removeItem(at: file)
+            return tell()
         }
+        saving = true
+        let done = BackgroundTime.begin("Recorder's save")      // the m4a and the queue, though the app leaves
+        let m4a = file.deletingLastPathComponent().appendingPathComponent(RecordingFile.made)
+        do {
+            let length = try await RecordingFile.m4a(from: file, to: m4a)
+            try? FileManager.default.removeItem(at: file)
+            try await RecorderAPI.copy.add(m4a, seconds: length > 0 ? length : seconds, at: began,
+                                           hub: RecorderAPI.hub, write: RecorderAPI.write)
+            RecorderSender.shared.kick()
+        } catch {
+            // The .aac or the .m4a stays: the next Record (rescue) keeps it
+            self.error = "It wasn't saved yet: \(error.localizedDescription). It is kept, and saved at the next Record."
+        }
+        saving = false
+        done()
         tell()
     }
 
-    /// A recording the app didn't live to save (killed while paused in the background, a crash): kept as a recording
-    /// when it still plays, else moved aside to "Cut off" in the recordings' folder, never deleted (Nightdrive #5511)
-    func rescue(_ url: URL) async {
-        guard state == .idle, FileManager.default.fileExists(atPath: url.path) else { return }
-        let asset = AVURLAsset(url: url)
-        let seconds = (try? await asset.load(.duration).seconds) ?? 0
-        let made = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
-        if seconds.isFinite, seconds >= Self.shortest,
+    /// A recording the app didn't live to save (killed while paused in the background, a crash) or whose save failed:
+    /// kept as a recording, its ADTS made an m4a, as far as it plays (#5514); one that doesn't play at all is moved
+    /// aside to "Cut off" in the recordings' folder, never deleted (Nightdrive #5511). One at a time: the list and
+    /// Record may ask together.
+    func rescue() async {
+        if let running = rescuing { return await running.value }
+        let task = Task { await rescueNow() }
+        rescuing = task
+        await task.value
+        rescuing = nil
+    }
+
+    private func rescueNow() async {
+        guard state == .idle, !saving else { return }
+        let root = RecorderAPI.copy.root
+        let aac = root.appendingPathComponent(RecordingFile.live)
+        let m4a = root.appendingPathComponent(RecordingFile.made)
+        // An m4a first: a save that failed after making it, or an older build's recording
+        if FileManager.default.fileExists(atPath: m4a.path) { await keep(m4a) }
+        guard FileManager.default.fileExists(atPath: aac.path) else { return }
+        if (try? await RecordingFile.m4a(from: aac, to: m4a)) != nil, await keep(m4a, from: aac) {
+            try? FileManager.default.removeItem(at: aac)
+        } else if FileManager.default.fileExists(atPath: aac.path) {
+            try? FileManager.default.removeItem(at: m4a)
+            putAside(aac)
+        }
+    }
+
+    /// `url` (an m4a) as a recording when it plays, else put aside. False when it wasn't taken in.
+    @discardableResult
+    private func keep(_ url: URL, from original: URL? = nil) async -> Bool {
+        let seconds = (try? await RecordingFile.seconds(url)) ?? 0
+        let made = RecordingFile.created(original ?? url) ?? Date()
+        if seconds >= Self.shortest,
            (try? await RecorderAPI.copy.add(url, seconds: seconds, at: made, hub: RecorderAPI.hub,
                                             write: RecorderAPI.write)) != nil {
             RecorderSender.shared.kick()
-            return
+            return true
         }
+        if original == nil { putAside(url) }
+        return false
+    }
+
+    private func putAside(_ url: URL) {
         let aside = RecorderAPI.copy.root.appendingPathComponent("Cut off", isDirectory: true)
         try? FileManager.default.createDirectory(at: aside, withIntermediateDirectories: true)
-        let stamp = Int(made.timeIntervalSince1970)
-        try? FileManager.default.moveItem(at: url, to: aside.appendingPathComponent("recording-\(stamp).m4a"))
+        let stamp = Int((RecordingFile.created(url) ?? Date()).timeIntervalSince1970)
+        try? FileManager.default.moveItem(at: url, to: aside.appendingPathComponent("recording-\(stamp).\(url.pathExtension)"))
     }
 
     private func interrupted() {

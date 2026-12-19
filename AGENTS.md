@@ -16,10 +16,10 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   Ask Claude while the computer is off, #4422), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
+  microphone), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe`, `DebugRecorderProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
   leaves: the sync, the Desktop's stop), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch),
-  `PhoneRecorder` + `RecorderBridge` (the app's own recorder for the page's Recorder view, bridge 6, Nightdrive #5511: AAC, the audio background mode so it records locked), `RecorderAPI` (the page's `/api/recorder…` from the recordings made here, Hub or not) + `RecorderSender` (with no Hub, a recording posted to the computer's `/api/recorder/upload` and its transcript fetched back), `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
+  `PhoneRecorder` + `RecorderBridge` (the app's own recorder for the page's Recorder view, bridge 6, Nightdrive #5511: AAC, the audio background mode so it records locked; `RecordingFile`: recorded as ADTS, `.recording.aac`, so a recording the app didn't live to save still plays, made an m4a at Save or by the next launch's rescue, #5514), `RecorderAPI` (the page's `/api/recorder…` from the recordings made here, Hub or not) + `RecorderSender` (with no Hub, a recording posted to the computer's `/api/recorder/upload` and its transcript fetched back), `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
   whose every request a URLProtocol answers from `Demo/companion-demo.json`, so the copy, AppScheme, ComputerLink and
   push take it as any computer; POSTs get 409 and the page's toast says it's the demo).
 - `Nightdrive/Core/`: the shell's own rules, Foundation only and a package for its tests (#4780): `Machine` (a
@@ -93,6 +93,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   home's first frame, the screen filmed and its frames at 0.2 s steps in `build/start-*.png`, a flat (blank) one
   counted; `START_UITEST=1` runs StartUITests after each, `CONFIG=Release` times a release build. It uses a simulator
   of its own ("Nightdrive start", made the first time) in light mode, where a plain launch screen is white.
+- `tools/mac.sh tools/recorder-sim.sh`: #5514's done-when: the app's recorder driven by DebugRecorderProbe with no
+  computer: saved after a pause, killed mid-recording and killed paused, each kept by the next rescue as far as it was
+  written (a killed paused one loses its last second or so, AVAudioRecorder's buffer).
 - `tools/demo-snapshot.sh` (on Linux): records Companion's demo into `Nightdrive/Demo/companion-demo.json` from
   Nightdrive's `config/companion` (`$NIGHTDRIVE_COMPANION_WEB`), with a throwaway home. Run it again when the page has
   changed enough that the demo looks old; Nightdrive's `demosnap_test.py` walks the page from such a snapshot.

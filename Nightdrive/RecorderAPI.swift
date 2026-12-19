@@ -57,7 +57,7 @@ enum RecorderAPI {
             switch p.count {
             case 0:
                 // One the app didn't live to save shows up as soon as the list is looked at (PhoneRecorder.rescue)
-                await PhoneRecorder.shared.rescue(copy.root.appendingPathComponent(".recording.m4a"))
+                await PhoneRecorder.shared.rescue()
                 await copy.settle(hub: hub, write: write)
                 if !hub { RecorderSender.shared.kick() }
                 return json(200, ["recordings": copy.list(), "installed": true])

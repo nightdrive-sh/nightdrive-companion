@@ -47,6 +47,7 @@ struct NightdriveApp: App {
                 // next time it comes to the front (a cold start with no sync, #3401)
                 if phase != .background { hub.enteredForeground() }
                 #if DEBUG
+                Task { await DebugRecorderProbe.run() }
                 await DebugHub.run(hub.engine)
                 #endif
             }
