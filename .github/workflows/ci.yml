@@ -53,15 +53,9 @@ jobs:
           repository: nightdrive-sh/nightdrive-hub
           path: nightdrive-hub
           persist-credentials: false
-      # Each Hub test starts a Hub of its own, and Python's HTTPServer asks socket.getfqdn("127.0.0.1") as it binds:
-      # on GitHub's macOS runners every lookup after the first waits 35 s for mDNS (sampled: mdns_hostbyaddr in
-      # kevent), so the suite ran past 30 minutes. The Hub never uses that name; a sitecustomize on PYTHONPATH (the
-      # tests run python3 -m hub, not -I) answers it without a lookup. Nightdrive #5630 fixes it in the Hub itself.
+      # Each Hub test starts a Hub of its own. The Hub binds without socket.getfqdn since nightdrive-hub dcc6569
+      # (Nightdrive #5630): on these runners each such lookup waited 35 s in mDNS, a suite past 30 minutes.
       - name: Swift tests
         run: |
           xcodebuild -version
-          mkdir -p "$RUNNER_TEMP/pyfix"
-          printf '%s\n' 'import socket' 'socket.getfqdn = lambda name="": name or socket.gethostname()' \
-            > "$RUNNER_TEMP/pyfix/sitecustomize.py"
-          PYTHONPATH="$RUNNER_TEMP/pyfix" DEVELOPER_DIR="$(xcode-select -p)" \
-            NIGHTDRIVE_HUB="$GITHUB_WORKSPACE/nightdrive-hub" tools/test.sh
+          DEVELOPER_DIR="$(xcode-select -p)" NIGHTDRIVE_HUB="$GITHUB_WORKSPACE/nightdrive-hub" tools/test.sh
