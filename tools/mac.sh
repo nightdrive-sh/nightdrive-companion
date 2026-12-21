@@ -8,11 +8,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 HOST=${NIGHTDRIVE_MAC:-$(cat .mac 2>/dev/null || true)}
 : "${HOST:?put the ssh address of the Mac (user@host) in .mac or NIGHTDRIVE_MAC}"
+# An address starting with "-" would be an option to ssh and rsync (-oProxyCommand=…), not a host
+case $HOST in -*) echo "tools/mac.sh: not an ssh address: $HOST" >&2; exit 2 ;; esac
 # NIGHTDRIVE_MAC_DIR: a copy of its own on the Mac, for a worktree whose runs mustn't meet another's there
 REMOTE_DIR=${NIGHTDRIVE_MAC_DIR:-Projects/nightdrive-companion}
 [ $# -gt 0 ] || { echo "usage: tools/mac.sh COMMAND [ARG...]" >&2; exit 2; }
 
 # .git goes too: the build number is the commit count. The Mac's build/ and .env stay (excluded, so --delete leaves them).
+# shellcheck disable=SC2029  # REMOTE_DIR is meant to expand here: a path under the Mac's home
 ssh "$HOST" "mkdir -p $REMOTE_DIR"
 rsync -a --delete --exclude build/ --exclude .env --exclude .mac ./ "$HOST:$REMOTE_DIR/"
 # The Hub's repo beside it, for the sync's tests and the simulator's test Hub (tools/test.sh, tools/hub-sim.sh)
@@ -46,4 +49,5 @@ if [ -f "$DOT_REPO/config/hub/lib/cli.py" ]; then
     "$HOST:Projects/nightdrive-computer/config/quickshell/"
   rsync -a "$DOT_REPO/fonts/lucide-light.ttf" "$HOST:Projects/nightdrive-computer/fonts/"
 fi
+# shellcheck disable=SC2029  # as above; the command's words are quoted for the remote shell by printf %q
 ssh "$HOST" "cd $REMOTE_DIR && $(printf '%q ' "$@")"

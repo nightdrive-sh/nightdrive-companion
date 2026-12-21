@@ -70,7 +70,6 @@ start() {
   for _ in $(seq 50); do grep -q "Recording started" "$DATA/rec.log" && break; sleep 0.1; done
   sleep 0.3
   since=$(date '+%Y-%m-%d %H:%M:%S')
-  local t0; t0=$(python3 -c 'import time; print(time.time())')
   xcrun simctl launch "$DEVICE" "$BUNDLE" -machine.url "$URL" -startprobe YES >/dev/null
   sleep 8         # out of reach, the page waited for the computer's 6 s timeout before #4392
   kill -INT "$rec"; wait "$rec" 2>/dev/null || true
@@ -114,7 +113,7 @@ xcrun simctl boot "$DEVICE" 2>/dev/null || true
 xcrun simctl bootstatus "$DEVICE" -b >/dev/null
 xcrun simctl terminate "$DEVICE" "$BUNDLE" 2>/dev/null || true
 xcrun simctl uninstall "$DEVICE" "$BUNDLE" 2>/dev/null || true
-xcrun simctl install "$DEVICE" build/start/Build/Products/$CONFIG-iphonesimulator/Nightdrive.app
+xcrun simctl install "$DEVICE" "build/start/Build/Products/$CONFIG-iphonesimulator/Nightdrive.app"
 xcrun simctl privacy "$DEVICE" grant microphone "$BUNDLE"
 xcrun simctl privacy "$DEVICE" grant speech-recognition "$BUNDLE" 2>/dev/null || true
 xcrun simctl ui "$DEVICE" appearance light      # iOS's light mode: the launch screen mustn't flash white either

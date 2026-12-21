@@ -54,7 +54,7 @@ final class SnapshotSyncTests: XCTestCase {
     func testHostNames() {
         XCTAssertEqual(SnapshotRule.path(host: "desk", file: SnapshotRule.calendar), "desk/calendar.json")
         XCTAssertEqual(SnapshotRule.path(host: "desk"), "desk/sessions.json")
-        XCTAssertEqual(SnapshotRule.path(host: "jari-mbp.local"), "jari-mbp.local/sessions.json")
+        XCTAssertEqual(SnapshotRule.path(host: "laptop.local"), "laptop.local/sessions.json")
         for bad in ["", "..", "../tasks", "a/b", ".hidden", String(repeating: "x", count: 65)] {
             XCTAssertNil(SnapshotRule.path(host: bad), bad)
         }

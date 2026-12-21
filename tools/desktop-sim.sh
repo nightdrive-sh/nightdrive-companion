@@ -102,5 +102,7 @@ if [ -n "$REAL" ]; then
   fi
 fi
 for n in home screen typed extend old; do [ -f "$SHOTS/$n.png" ] && cp "$SHOTS/$n.png" "build/desktop-$n.png"; done
-echo "==> screenshots: $(ls build/desktop-*.png 2>/dev/null | tr '\n' ' ')"
+shots=(build/desktop-*.png)
+[ -e "${shots[0]}" ] || shots=()
+echo "==> screenshots: ${shots[*]}"
 exit $fail

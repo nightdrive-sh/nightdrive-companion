@@ -17,10 +17,12 @@ struct WebManifest: Codable, Sendable, Equatable {
     let headers: [String: String]
 
     /// A name the copy can keep as a file: relative, no empty, `.` or `..` part, nothing hidden (the copy's own
-    /// `.manifest.json` beside them), no backslash
+    /// `.manifest.json` beside them), no backslash. No `:`, `?` or `#` either: the name is fetched as a URL relative to
+    /// the computer (WebCopy.request), where "https:other/x" would be another scheme and host and "a?b" a query
     static func isSafe(_ name: String) -> Bool {
         let parts = name.split(separator: "/", omittingEmptySubsequences: false)
-        return !name.isEmpty && !name.contains("\\") && !parts.contains { $0.isEmpty || $0.hasPrefix(".") }
+        return !name.isEmpty && !name.contains(where: { "\\:?#".contains($0) })
+            && !parts.contains { $0.isEmpty || $0.hasPrefix(".") }
     }
 
     var isValid: Bool {

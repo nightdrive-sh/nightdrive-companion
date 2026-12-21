@@ -27,8 +27,14 @@ security unlock-keychain -p "$PASSWORD" "$KEYCHAIN" 2>/dev/null ||
   fail "the distribution keychain won't unlock: its password in ~/.appstoreconnect/signing.env is wrong"
 # The export looks for identities in the search list only: add the keychain to it once, keeping what is there
 if ! security list-keychains -d user | grep -q "team-distribution.keychain-db"; then
-  # shellcheck disable=SC2046  # the list's paths are quoted by security itself
-  eval security list-keychains -d user -s $(security list-keychains -d user | tr '\n' ' ') "\"$KEYCHAIN\""
+  # security prints each path in quotes on a line of its own: read as words, not eval'd. A loop, not mapfile:
+  # macOS's own bash is 3.2
+  keychains=()
+  while IFS= read -r line; do
+    line=${line#"${line%%[![:space:]]*}"}; line=${line#\"}; line=${line%\"}
+    [ -n "$line" ] && keychains+=("$line")
+  done < <(security list-keychains -d user)
+  security list-keychains -d user -s "${keychains[@]}" "$KEYCHAIN"
 fi
 security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "Apple Distribution: .*(279G2UNHPN)" ||
   fail "the distribution keychain has no valid Apple Distribution identity: revoked or expired? Remove $KEYCHAIN and run tools/signing-setup.sh"

@@ -149,7 +149,8 @@ final class WebAPITests: XCTestCase {
     func testManifestNames() {
         XCTAssertTrue(WebManifest.isSafe("app.js"))
         XCTAssertTrue(WebManifest.isSafe("fonts/inter"))
-        for bad in ["", "/app.js", "../x", "a/../b", ".manifest.json", "a//b", "a\\b", "fonts/"] {
+        for bad in ["", "/app.js", "../x", "a/../b", ".manifest.json", "a//b", "a\\b", "fonts/",
+                    "https:other.example/x", "file:x", "a?b", "a#b"] {
             XCTAssertFalse(WebManifest.isSafe(bad), bad)
         }
     }

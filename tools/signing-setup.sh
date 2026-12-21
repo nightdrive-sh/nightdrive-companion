@@ -46,8 +46,10 @@ openssl x509 -inform DER -in "$WORK/cert.der" -out "$WORK/cert.pem"
 
 echo "==> the keychain"
 PASSWORD=$(openssl rand -hex 24)
-openssl pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" -name "Apple Distribution" \
-  -passout "pass:$PASSWORD" -out "$P12"
+# openssl reads the password from the environment, not its command line. security has no other way than -p, so
+# it is in ps for the moments these run: accepted on the build Mac, which has one user
+SIGNING_PASSWORD=$PASSWORD openssl pkcs12 -export -inkey "$WORK/key.pem" -in "$WORK/cert.pem" -name "Apple Distribution" \
+  -passout env:SIGNING_PASSWORD -out "$P12"
 security create-keychain -p "$PASSWORD" "$KEYCHAIN"
 security set-keychain-settings "$KEYCHAIN"          # no lock on a timeout or on sleep: build.sh unlocks it anyway
 security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"

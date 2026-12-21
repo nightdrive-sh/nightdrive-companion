@@ -31,9 +31,12 @@ final class Places {
             s.current = url
             defaults.removeObject(forKey: Self.oldKey)      // the saved one; a launch argument comes again next time
         }
+        #if DEBUG
+        // The simulator scripts' test Hub (-hub.url); a release build takes the Hub's address only from its screen
         if let arg = defaults.string(forKey: Self.hubArg), case .success(let url) = HubAddress.parse(arg) {
             s.hub = url
         }
+        #endif
         computers = s.computers
         current = s.current.flatMap { s.computers.contains($0) ? $0 : nil } ?? s.computers.first
         hub = s.hub
