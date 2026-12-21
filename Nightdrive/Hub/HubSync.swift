@@ -230,6 +230,8 @@ actor HubSync {
         }
         let st = try await hub.get(name, path)
         if st.deleted || st.version == 0 { return }     // deleted since the list was made: a later page has it
+        // Another content at the listed version was agreed as it and pushed back as this device's edit (#5622)
+        _ = try checkedListed(c, st)
         if here == nil, m?.h != nil, rule.deletionWins(path) {
             // Deleted here, edited on another device: the deletion wins, made by the push on the edit's version
             agreed(path, st.version, st.hash, st.body)

@@ -8,6 +8,8 @@ import XCTest
 final class StubComputer: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var files: [String: (Int, Data)] = [:]
     nonisolated(unsafe) static var asked: [String] = []
+    /// path → the Content-Length its answer claims (none by default)
+    nonisolated(unsafe) static var lengths: [String: String] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -15,7 +17,7 @@ final class StubComputer: URLProtocol, @unchecked Sendable {
         let path = request.url!.path
         Self.asked.append(path)
         let (status, body) = Self.files[path] ?? (404, Data())
-        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: Self.lengths[path].map { ["Content-Length": $0] } ?? [:])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
         client?.urlProtocolDidFinishLoading(self)
@@ -35,6 +37,7 @@ final class WebCopyTests: XCTestCase {
         copy = WebCopy(root: root, machine: machine, session: URLSession(configuration: config))
         StubComputer.files = [:]
         StubComputer.asked = []
+        StubComputer.lengths = [:]
     }
 
     override func tearDown() {
@@ -126,6 +129,63 @@ final class WebCopyTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? WebCopy.Failure, .notManifest)
         }
+    }
+
+    // MARK: Sizes (#5622)
+
+    /// Each way a file goes past its size refuses the new copy, the old one kept whole
+    func assertTooLarge(_ name: String, file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            try await copy.sync(timeout: 5)
+            XCTFail("took a file over its size", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? WebCopy.Failure, .tooLarge(name), file: file, line: line)
+        }
+        let version = await copy.manifest?.version
+        XCTAssertEqual(version, "1", file: file, line: line)
+    }
+
+    func testAFileListedOverTheCapIsntFetched() async throws {
+        try serve(["index.html": "<p>"], version: "1")
+        try await copy.sync(timeout: 5)
+        let manifest: [String: Any] = ["version": "2", "index": "index.html", "headers": [:],
+                                       "files": ["index.html": ["sha256": hash("x"), "size": WebCopy.maxFile + 1,
+                                                                "type": "text/html"]]]
+        StubComputer.files["/api/app/manifest"] = (200, try JSONSerialization.data(withJSONObject: manifest))
+        StubComputer.asked = []
+        await assertTooLarge("index.html")
+        XCTAssertEqual(StubComputer.asked, ["/api/app/manifest"])
+    }
+
+    func testABodyPastItsListedSizeIsRefused() async throws {
+        try serve(["index.html": "<p>"], version: "1")
+        try await copy.sync(timeout: 5)
+        try serve(["index.html": "<p>2"], version: "2")
+        StubComputer.files["/index.html"] = (200, Data("<p>2 and on and on".utf8))
+        await assertTooLarge("index.html")
+    }
+
+    func testAContentLengthPastItsListedSizeIsRefused() async throws {
+        try serve(["index.html": "<p>"], version: "1")
+        try await copy.sync(timeout: 5)
+        try serve(["index.html": "<p>2"], version: "2")
+        StubComputer.lengths["/index.html"] = "5000000000"
+        await assertTooLarge("index.html")
+    }
+
+    func testAManifestOverTheCapIsRefused() async throws {
+        try serve(["index.html": "<p>"], version: "1")
+        try await copy.sync(timeout: 5)
+        StubComputer.lengths["/api/app/manifest"] = String(WebCopy.maxFile + 1)
+        await assertTooLarge("api/app/manifest")
+    }
+
+    func testTheAppsSessionHasTimeoutsAndNoCache() {
+        let config = WebCopy.makeSession().configuration
+        XCTAssertEqual(config.timeoutIntervalForRequest, WebCopy.fileTimeout)
+        XCTAssertLessThanOrEqual(config.timeoutIntervalForResource, 300)
+        XCTAssertNil(config.urlCache)
+        XCTAssertNil(config.httpCookieStorage)
     }
 }
 

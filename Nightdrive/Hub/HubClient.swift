@@ -8,6 +8,15 @@ struct HubFileState: Sendable, Equatable {
     var body = Data()
     /// A 409's version whose content the Hub has lost (Hub-Damaged): no body, nothing to merge with
     var damaged = false
+
+    /// Itself, once its content is what its hash says (a read, a write's 409), as Nightdrive's State.verified: the
+    /// sync writes this body into the app's folder and agrees on its hash (#5622)
+    func verified() throws -> HubFileState {
+        if !(deleted || version == 0 || damaged), hash == nil || HubFolder.hash(body) != hash {
+            throw HubProblem.protocolError("The Hub's content doesn't match its hash")
+        }
+        return self
+    }
 }
 
 /// One entry of a changes answer: a path's state now (protocol.md › Changes)
@@ -42,6 +51,21 @@ enum HubProblem: Error, Equatable {
     case serverChanged(String)
     case conflict(HubFileState)
     case hub(status: Int, code: String, message: String)
+
+    /// An answer no Hub of the protocol gives (Nightdrive's client.protocol_error): the sync stops as an error, nothing
+    /// of it written or agreed
+    static func protocolError(_ message: String) -> HubProblem { .hub(status: 200, code: "protocol", message: message) }
+}
+
+/// The state a read gave of a listed change (not deleted since), as Nightdrive's client.checked_listed: its version
+/// can't be older than the list's, and the same version has the same content. A read with another hash at the listed
+/// version would be agreed as that version and its content pushed back as this device's edit (#5622). A newer version
+/// is a write since the list was made, its body checked against its own hash (verified).
+func checkedListed(_ change: HubChange, _ state: HubFileState) throws -> HubFileState {
+    if state.version < change.version || (state.version == change.version && state.hash != change.hash) {
+        throw HubProblem.protocolError("The Hub's \(change.path) isn't the version or content it listed")
+    }
+    return state
 }
 
 /// The Hub's requests (the Hub repo's docs/protocol.md). One URLSession without caches or cookies: every answer must
@@ -50,6 +74,10 @@ struct HubClient: Sendable {
     static let protocolVersion = 1
     /// A request's own timeout (URLRequest's: the longest wait for the next bytes), unless the client was given another
     static let timeout: TimeInterval = 30
+    /// The most an answer read into memory may be: a whole write's limit (protocol.md › Write a file), far more than
+    /// any JSON answer. A hostile or broken Hub's longer one (a Content-Length of gigabytes, a body without end) is
+    /// refused, not read until memory runs out (Nightdrive's client.MAX_BODY, #5622)
+    static let maxBody = 64 << 20
     /// A proxy's answers while the Hub behind it is down: tailscale serve answers 502 while the Hub is stopped
     static let gatewayDown: Set<Int> = [502, 503, 504]
 
@@ -63,6 +91,8 @@ struct HubClient: Sendable {
     /// Each request's timeout: a Hub that stops answering mid-sync (a phone's VPN gone dark) ends the sync this long
     /// after, as out of reach. Shorter in the tests
     var timeout: TimeInterval
+    /// maxBody, smaller in the tests
+    var maxBody = HubClient.maxBody
 
     init(base: URL, server: String? = nil, session: URLSession = HubClient.makeSession(),
          timeout: TimeInterval = HubClient.timeout) {
@@ -99,16 +129,14 @@ struct HubClient: Sendable {
             req.httpBody = body
             req.setValue(String(body.count), forHTTPHeaderField: "Content-Length")
         }
-        let data: Data, response: URLResponse
+        let bytes: URLSession.AsyncBytes, response: URLResponse
         do {
-            (data, response) = try await session.data(for: req)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch let e as URLError where e.code == .cancelled {
-            throw CancellationError()
+            (bytes, response) = try await session.bytes(for: req)
         } catch {
-            throw HubProblem.offline("Can't reach the Hub at \(base.host ?? "?"): \(error.localizedDescription)")
+            throw offline(error)
         }
+        // A body left unread (a proxy's answer, a refused length) isn't waited for: done with, the task is ended
+        defer { bytes.task.cancel() }
         guard let http = response as? HTTPURLResponse else { throw HubProblem.offline("Not an HTTP answer") }
         let answeredBy = http.value(forHTTPHeaderField: "Hub-Server")
         if Self.gatewayDown.contains(http.statusCode) && answeredBy == nil {
@@ -118,7 +146,47 @@ struct HubClient: Sendable {
         if let server, let answeredBy, answeredBy != server {
             throw HubProblem.serverChanged("Another Hub answers at this address (\(answeredBy), not \(server))")
         }
-        return (http.statusCode, http, data)
+        return (http.statusCode, http, try await read(bytes, http))
+    }
+
+    /// The answer's body, never more than maxBody: a Content-Length over it is refused unread, a body without one read
+    /// only to the cap. One cut short of its Content-Length is URLSession's error, so offline (#5622)
+    private func read(_ bytes: URLSession.AsyncBytes, _ http: HTTPURLResponse) async throws -> Data {
+        var expected = 0
+        if let length = http.value(forHTTPHeaderField: "Content-Length") {
+            guard !length.isEmpty, length.utf8.allSatisfy({ (0x30...0x39).contains($0) }), let n = Int(length),
+                  n <= maxBody else {
+                throw HubProblem.protocolError("The Hub's answer is over \(maxBody >> 20) MiB (\(length.prefix(20)) bytes)")
+            }
+            expected = n
+        }
+        var data = Data()
+        data.reserveCapacity(expected)
+        var chunk = [UInt8]()
+        chunk.reserveCapacity(1 << 16)
+        do {
+            for try await byte in bytes {
+                chunk.append(byte)
+                if chunk.count == 1 << 16 || data.count + chunk.count > maxBody {
+                    data.append(contentsOf: chunk)
+                    chunk.removeAll(keepingCapacity: true)
+                    if data.count > maxBody { break }
+                }
+            }
+        } catch {
+            throw offline(error)
+        }
+        data.append(contentsOf: chunk)
+        if data.count > maxBody {
+            throw HubProblem.protocolError("The Hub's answer is over \(maxBody >> 20) MiB")
+        }
+        return data
+    }
+
+    private func offline(_ error: Error) -> Error {
+        if error is CancellationError { return CancellationError() }
+        if let e = error as? URLError, e.code == .cancelled { return CancellationError() }
+        return HubProblem.offline("Can't reach the Hub at \(base.host ?? "?"): \(error.localizedDescription)")
     }
 
     private func json<T: Decodable>(_ type: T.Type, _ method: String, _ target: String,
@@ -204,7 +272,7 @@ struct HubClient: Sendable {
     func get(_ collection: String, _ path: String) async throws -> HubFileState {
         let (status, http, data) = try await request("GET", Self.fileTarget(collection, path))
         switch status {
-        case 200, 410: return Self.state(http, data)
+        case 200, 410: return try Self.state(http, data).verified()
         case 404: return HubFileState(version: 0)
         default: throw Self.error(status, data)
         }
@@ -215,7 +283,7 @@ struct HubClient: Sendable {
         let (status, http, data) = try await request(
             "PUT", Self.fileTarget(collection, path) + "?base=\(base)", body: body,
             headers: ["Hub-Hash": hash, "Content-Type": "application/octet-stream"])
-        if status == 409 { throw HubProblem.conflict(Self.state(http, data)) }
+        if status == 409 { throw HubProblem.conflict(try Self.state(http, data).verified()) }
         guard status == 200 else { throw Self.error(status, data) }
         guard let w = try? JSONDecoder().decode(HubWritten.self, from: data) else {
             throw HubProblem.hub(status: status, code: "?", message: "Not a Hub's answer")
@@ -226,7 +294,7 @@ struct HubClient: Sendable {
     /// Deletes on top of version `base`; .conflict on 409; nil when the Hub has no such file (404)
     func delete(_ collection: String, _ path: String, base: Int) async throws -> HubWritten? {
         let (status, http, data) = try await request("DELETE", Self.fileTarget(collection, path) + "?base=\(base)")
-        if status == 409 { throw HubProblem.conflict(Self.state(http, data)) }
+        if status == 409 { throw HubProblem.conflict(try Self.state(http, data).verified()) }
         if status == 404 { return nil }
         guard status == 200 else { throw Self.error(status, data) }
         return try? JSONDecoder().decode(HubWritten.self, from: data)

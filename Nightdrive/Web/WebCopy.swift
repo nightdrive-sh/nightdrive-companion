@@ -18,9 +18,15 @@ actor WebCopy {
         case status(Int)            // the computer answered, not with the manifest (404: a Nightdrive before #4071)
         case notManifest            // an answer that isn't a manifest
         case mismatch(String)       // a file that isn't what the manifest says (changed meanwhile)
+        case tooLarge(String)       // a file (or the manifest) over its size or maxFile: refused, not read on (#5622)
     }
 
     static let manifestName = ".manifest.json"
+    /// The most a page file (or the manifest) may be: the page's biggest, a font, is some hundreds of KB. A computer's
+    /// answer without end, or a manifest listing a huge file, would otherwise be read until memory runs out (#5622)
+    static let maxFile = 16 << 20
+    /// A request's timeout for a page file: the longest wait for its next bytes
+    static let fileTimeout: TimeInterval = 30
 
     let root: URL
     let machine: URL
@@ -28,11 +34,24 @@ actor WebCopy {
     private(set) var manifest: WebManifest?
     private var running: Task<Bool, Error>?
 
-    init(root: URL, machine: URL, session: URLSession = .shared) {
+    init(root: URL, machine: URL, session: URLSession = WebCopy.makeSession()) {
         self.root = root
         self.machine = machine
         self.session = session
         manifest = Self.load(root.appendingPathComponent("current", isDirectory: true))
+    }
+
+    /// Ephemeral, no cache or cookies: every answer from the computer, and a whole sync ends within its resource
+    /// timeout, not URLSession.shared's seven days of a body that trickles in (#5622)
+    static func makeSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.waitsForConnectivity = false
+        config.timeoutIntervalForRequest = fileTimeout
+        config.timeoutIntervalForResource = 120
+        return URLSession(configuration: config)
     }
 
     static func appDefault(machine: URL) -> WebCopy {
@@ -64,8 +83,8 @@ actor WebCopy {
     }
 
     private func run(timeout: TimeInterval) async throws -> Bool {
-        let (data, response) = try await session.data(for: request("api/app/manifest", timeout: timeout))
-        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw Failure.notManifest }
+        let (status, data) = try await fetch("api/app/manifest", timeout: timeout, limit: Self.maxFile)
+        guard status != 0 else { throw Failure.notManifest }
         guard status == 200 else { throw Failure.status(status) }
         guard let new = try? JSONDecoder().decode(WebManifest.self, from: data), new.isValid else {
             throw Failure.notManifest
@@ -85,8 +104,8 @@ actor WebCopy {
                 try kept.write(to: dest)
                 continue
             }
-            let (body, answer) = try await session.data(for: request(name, timeout: 30))
-            let code = (answer as? HTTPURLResponse)?.statusCode ?? 0
+            guard entry.size <= Self.maxFile else { throw Failure.tooLarge(name) }
+            let (code, body) = try await fetch(name, timeout: Self.fileTimeout, limit: entry.size)
             guard code == 200 else { throw Failure.status(code) }
             guard Self.hash(body) == entry.sha256 else { throw Failure.mismatch(name) }
             try body.write(to: dest)
@@ -100,6 +119,25 @@ actor WebCopy {
         try? fm.removeItem(at: old)
         manifest = new
         return true
+    }
+
+    /// (status, body) of name, its body never more than `limit`: a Content-Length over it is refused unread, a body
+    /// past it stops being read. Status 0: not an HTTP answer
+    private func fetch(_ name: String, timeout: TimeInterval, limit: Int) async throws -> (Int, Data) {
+        let (bytes, response) = try await session.bytes(for: request(name, timeout: timeout))
+        defer { bytes.task.cancel() }       // a body left unread isn't waited for
+        guard let http = response as? HTTPURLResponse else { return (0, Data()) }
+        guard http.statusCode == 200 else { return (http.statusCode, Data()) }
+        if let length = http.value(forHTTPHeaderField: "Content-Length"),
+           !length.utf8.allSatisfy({ (0x30...0x39).contains($0) }) || Int(length).map({ $0 > limit }) ?? true {
+            throw Failure.tooLarge(name)
+        }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw Failure.tooLarge(name) }
+            data.append(byte)
+        }
+        return (200, data)
     }
 
     /// Every file of the manifest is in the copy (a file lost some other way is fetched again)

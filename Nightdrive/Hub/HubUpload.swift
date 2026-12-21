@@ -17,6 +17,9 @@ enum HubUpload {
     /// The most sent in one piece, or the Hub's `chunk` when less. Under the computer's 8 MiB: a piece must arrive
     /// within the session's 300 s (HubClient.makeSession), some 14 KB/s at this size, a phone's poor link included
     static let piece = 4 << 20
+    /// Times an upload may go back to an earlier byte the Hub says it has (its 409's `received`), then the Hub's error:
+    /// a Hub that kept answering so would have the upload loop for ever (Nightdrive's transfer.REWINDS, #5622)
+    static let rewinds = 3
 
     /// The file changed (or went) while it was sent: the next sync sends it as it is then
     struct Changed: Error {}
@@ -38,11 +41,20 @@ enum HubUpload {
 
     private enum Gone: Error { case gone }
 
+    /// The Hub's `received`, which must be a byte of the file: past its size, the protocol has none
+    static func checked(_ received: Int, _ size: Int) throws -> Int {
+        guard (0...size).contains(received) else {
+            throw HubProblem.protocolError("The Hub says it has \(received) bytes of an upload of \(size)")
+        }
+        return received
+    }
+
     private static func attempt(_ hub: HubClient, _ collection: String, _ path: String, file: URL, size: Int,
                                 base: Int, hash: String, piece: Int) async throws -> HubWritten {
         let up = try await hub.uploadStart(collection, path, hash: hash, size: size)
         let step = max(1, min(piece, up.chunk ?? piece, hub.chunk ?? piece))
-        var received = up.received
+        var received = try checked(up.received, size)
+        var rewinds = 0
         guard let f = try? FileHandle(forReadingFrom: file) else { throw Changed() }
         defer { try? f.close() }
         while received < size {
@@ -51,7 +63,16 @@ enum HubUpload {
             guard let data = try f.read(upToCount: min(step, size - received)), !data.isEmpty else {
                 throw Changed()     // shorter than it was: changed since the scan
             }
-            received = try await hub.uploadPiece(up.upload, offset: received, data)
+            let sent = received
+            received = try checked(try await hub.uploadPiece(up.upload, offset: sent, data), size)
+            if received != sent + data.count {
+                // Not the end of the piece sent: a 409 telling the bytes the Hub has. Gone on from there a few times;
+                // a Hub that kept answering so (going back, or a byte forward per piece) would loop for ever
+                rewinds += 1
+                if rewinds > Self.rewinds {
+                    throw HubProblem.protocolError("The Hub's upload of \(path) doesn't go forward")
+                }
+            }
         }
         do {
             return try await hub.uploadCommit(up.upload, base: base)
@@ -81,7 +102,7 @@ extension HubClient {
         let (status, _, data) = try await request("POST", target, body: Data(),
                                                   headers: ["Hub-Hash": hash, "Hub-Size": String(size)])
         guard status == 200 else { throw Self.error(status, data) }
-        guard let up = try? JSONDecoder().decode(UploadStarted.self, from: data), up.received >= 0 else {
+        guard let up = try? JSONDecoder().decode(UploadStarted.self, from: data) else {
             throw HubProblem.hub(status: status, code: "?", message: "Not a Hub's answer")
         }
         return up
@@ -92,7 +113,7 @@ extension HubClient {
         let (status, _, body) = try await request("PUT", Self.uploadTarget(upload) + "?offset=\(offset)", body: data,
                                                   headers: ["Content-Type": "application/octet-stream"])
         struct Answer: Decodable { let received: Int }
-        if status == 200 || status == 409, let a = try? JSONDecoder().decode(Answer.self, from: body), a.received >= 0 {
+        if status == 200 || status == 409, let a = try? JSONDecoder().decode(Answer.self, from: body) {
             return a.received
         }
         throw Self.error(status, body)
