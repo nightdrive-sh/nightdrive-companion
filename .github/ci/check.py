@@ -7,7 +7,7 @@ job, or tools/test.sh on a Mac). What Linux can check:
 - The scripts: bash -n and shellcheck on build.sh and tools/*.sh, with no baseline (.shellcheckrc says the one rule
   left out and why): they are clean and stay so.
 - The Python tools: each tools/*.py parses (ast, nothing written beside it, nothing imported or run).
-- The data files: every tracked .json parses, and every .plist and .entitlements is a property list.
+- The data files: every tracked .json parses, and every .plist, .entitlements and .xcprivacy is a property list.
 - --secrets: gitleaks over every commit of the history (CI checks out all of it), with .gitleaks.toml.
 
 Exits 1 when any check fails; each failure's output is printed.
@@ -78,7 +78,7 @@ def data_files():
                 json.load(fh)
         except (ValueError, UnicodeDecodeError) as e:
             failed += report("json", f, False, str(e))
-    for f in tracked("*.plist", "*.entitlements"):
+    for f in tracked("*.plist", "*.entitlements", "*.xcprivacy"):
         try:
             with open(os.path.join(ROOT, f), "rb") as fh:
                 plistlib.load(fh)

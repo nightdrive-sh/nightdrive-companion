@@ -55,7 +55,8 @@ final class RecorderSender {
         request.setValue("1", forHTTPHeaderField: "X-Companion")
         request.setValue("audio/mp4", forHTTPHeaderField: "Content-Type")
         do {
-            let (_, response) = try await session.upload(for: request, fromFile: file)
+            let (_, response) = try await session.upload(for: request, fromFile: file,
+                                                                delegate: SameOriginRedirects.shared)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 200 { copy.delivered(name) }
             // 404: a computer without Recorder; 5xx: try again later. A 400 (a name it won't take) would come back
@@ -69,7 +70,7 @@ final class RecorderSender {
     private func fetchText(_ name: String, from computer: URL) async -> String? {
         let enc = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name
         guard let target = url(computer, "/api/recorder/\(enc)") else { return nil }
-        guard let (data, response) = try? await session.data(from: target),
+        guard let (data, response) = try? await session.data(from: target, delegate: SameOriginRedirects.shared),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return json["transcript"] as? String

@@ -29,7 +29,8 @@ final class WebNavigation: NSObject, WKNavigationDelegate {
         DebugStartProbe.mark("policy")
         #endif
         let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-        switch NavigationPolicy.decide(navigationAction.request.url, mainFrame: mainFrame, machine: machine) {
+        let tapped = navigationAction.navigationType == .linkActivated
+        switch NavigationPolicy.decide(navigationAction.request.url, mainFrame: mainFrame, tapped: tapped, machine: machine) {
         case .allow:
             decisionHandler(.allow)
         case .openOutside(let url):

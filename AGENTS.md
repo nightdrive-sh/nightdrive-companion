@@ -24,7 +24,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   push take it as any computer; POSTs get 409 and the page's toast says it's the demo).
 - `Nightdrive/Core/`: the shell's own rules, Foundation only and a package for its tests (#4780): `Machine` (a
   computer's address, and whose origin is the computer's page: the microphone, the speech bridge), `NavigationPolicy`
-  (where the web view may go), `AudioTap` (one tap on the microphone at a time: a second `installTap` is an exception
+  (where the web view may go: another site only for a tapped link, #5623), `SameOriginRedirects` (a request to the
+  computer follows a redirect only on the computer: ProxyLoad, DesktopAPI, RecorderSender), `AudioTap` (one tap on the microphone at a time: a second `installTap` is an exception
   Swift can't catch, the app's end), `DemoSnapshot` (the demo's answers and its times moved to the day it is opened,
   by the rules of Nightdrive's `config/companion/lib/demosnap.py`: change both together).
 - `Nightdrive/Hub/`: the Hub sync, Foundation only, so it is also a Swift package for its tests (`Package.swift`,
@@ -37,8 +38,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   by revision in the project as it builds with unsafe flags, embedded as a dynamic framework), `DesktopScreen` (the
   picture, touch as the pointer), `DesktopInput` + `DesktopKeys` (the on-screen and hardware keyboards as X11 keysyms),
   `DesktopView` (its bar: Mirror | Extend, the output picker), `Start/DesktopStart` (#4396, #4364's contract: the
-  start's body per mode, Extend's size in pixels and scale, the pick kept) and `Start/ShareAttempts` (#4780: a share
-  started as the view closed is stopped), Foundation only, a package for its tests.
+  start's body per mode, Extend's size in pixels and scale, the pick kept), `Start/ShareAttempts` (#4780: a share
+  started as the view closed is stopped) and `Start/ShareHost` (#5623: the start's host must be the computer's name or
+  a Tailscale address, loopback only for a computer on loopback), Foundation only, a package for its tests.
   RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not RSA-AES or VeNCrypt: the computer's wayvnc
   runs with relax_encryption and a user (the tailnet encrypts the link).
 - `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
@@ -53,6 +55,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   every computer subscribed). `NightdriveUITests/` holds the UI test tools/push-sim.sh runs.
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.
+- `PrivacyInfo.xcprivacy` (the app's, and NightdriveNotifications' own): the required-reason APIs a release uses
+  (UserDefaults CA92.1, file timestamps C617.1, #5623). A new one (boot time, disk space…) gets its entry there.
 - Bundle ID `sh.nightdrive.app`, team 279G2UNHPN (Feature's, Ferry's), shown as *Nightdrive*.
 
 **Building** (Xcode is only on the Mac; the code is written on Linux)
@@ -64,7 +68,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   shows the user's real sessions: look, don't press anything.
 - `tools/mac.sh tools/test.sh`: the packages' tests (the sync's, Web, Push, Desktop's start, Core), with the Hub's
   shared cases against its real server (mac.sh copies `../nightdrive-hub` there). `tools/mac.sh tools/hub-sim.sh`: the done-when of #4070 in the simulator, against a test
-  Hub on the Mac's 127.0.0.1 (http only for loopback: `HubAddress`, `NSAllowsLocalNetworking`). Background refresh
+  Hub on the Mac's 127.0.0.1 (http only for loopback: `HubAddress`; ATS leaves IP addresses alone, so no
+  `NSAllowsLocalNetworking`, #5623). Background refresh
   doesn't run in the simulator.
 - `tools/mac.sh tools/web-sim.sh`: #4071's done-when in the simulator, against Companion's demo on the Mac
   (python3.12; mac.sh copies `$NIGHTDRIVE_COMPANION_WEB`, by default `../../dotfiles/config/companion`, to

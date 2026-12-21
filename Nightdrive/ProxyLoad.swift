@@ -36,6 +36,15 @@ final class ProxyLoad: NSObject, URLSessionDataDelegate {
         load?.cancel()
     }
 
+    /// Only on the computer: a redirect elsewhere would take the page's headers and a POST's body with it (#5623). The
+    /// page gets the 3xx itself then.
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                                newRequest request: URLRequest,
+                                completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        SameOriginRedirects.shared.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                              newRequest: request, completionHandler: completionHandler)
+    }
+
     nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                                 completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
         MainActor.assumeIsolated {

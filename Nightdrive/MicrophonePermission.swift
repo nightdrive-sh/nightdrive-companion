@@ -31,7 +31,10 @@ final class MicrophonePermission: NSObject, WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+        // A tapped link only, as WebNavigation's (#5623): a script's window.open opens nothing
+        if let url = NavigationPolicy.outsideLink(navigationAction.request.url,
+                                                  tapped: navigationAction.navigationType == .linkActivated),
+           ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
             UIApplication.shared.open(url)
         }
         return nil

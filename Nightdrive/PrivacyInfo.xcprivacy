@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The app's privacy manifest (#5623, the audit's I3): the required-reason APIs a release build uses, for the App Store.
+  No tracking, and nothing collected: what the app sends goes to the user's own computer and Hub (and a notification's
+  token to Nightdrive's relay, its contents encrypted end to end). Keep it in step with the code: a new required-reason
+  API (boot time, disk space, …) gets its entry here. The Debug* probes are debug builds only and not counted.
+  - UserDefaults (CA92.1): the app's own settings and state (Places, ComputerLink's last seen, Recorder's device id,
+    PushStore, the Desktop's mode)
+  - File timestamps (C617.1): of the app's own copies in its container (Hub/: stat in HubHashes, modification dates in
+    Tasks, Notes and Inbox copies; RecordingFile's creation date)
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -18,10 +18,16 @@ WAIT_S=14           # the page loads, the probe reports 9 s after
 DATA=$(mktemp -d -t web-sim)
 DEMO_PID=
 [ -f "$WEB_REPO/lib/server.py" ] || { echo "no Companion at $WEB_REPO" >&2; exit 2; }
-cp -R "$WEB_REPO" "$DATA/companion"
+# As in Nightdrive's tree, config/companion beside config/signals, whose bus paths its server imports (calendarview's
+# wire, Nightdrive #3816), as start-sim.sh does
+SIGNALS=${NIGHTDRIVE_SIGNALS:-$(cd .. && pwd)/nightdrive-computer/config/signals}
+[ -d "$SIGNALS" ] || { echo "no config/signals at $SIGNALS (tools/mac.sh copies it)" >&2; exit 2; }
+mkdir -p "$DATA/config"
+cp -R "$WEB_REPO" "$DATA/config/companion"
+cp -R "$SIGNALS" "$DATA/config/signals"
 
 demo_start() {
-  (cd "$DATA/companion/lib" && exec "$PYTHON" -c "import server; server.serve($PORT, True)") >"$DATA/demo.log" 2>&1 &
+  (cd "$DATA/config/companion/lib" && exec "$PYTHON" -c "import server; server.serve($PORT, True)") >"$DATA/demo.log" 2>&1 &
   DEMO_PID=$!
   for _ in $(seq 50); do
     curl -sf -H "Host: 127.0.0.1:$PORT" "http://127.0.0.1:$PORT/api/app/manifest" >/dev/null && return 0
@@ -78,11 +84,11 @@ demo_stop
 open_app web-off
 check "the page is the copy's" '"url":"nightdrive://'
 check "Sessions, Dictate and Actions dimmed" '"off":true'
-check "it says the computer isn't on, and when it was seen" "isn't on.*Last seen"
+# No "isn't on · Last seen" to look for: the page dims the computer's parts with no words since Nightdrive #4391
 check "a request while it is off gets 503 at once" '"posted":"503"'
 
 echo "==> a file changed on the computer: in the app at the next open"
-printf '\n:root { --probe: "v2"; }\n' >>"$DATA/companion/web/app.css"
+printf '\n:root { --probe: "v2"; }\n' >>"$DATA/config/companion/web/app.css"
 demo_start
 open_app web-sync
 if copy_has 'v2' app.css; then echo "ok    the copy has the new app.css"; else echo "FAIL  the copy has the new app.css"; fail=1; fi

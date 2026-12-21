@@ -66,7 +66,8 @@ struct DesktopAPI {
         req.setValue("1", forHTTPHeaderField: "X-Companion")
         req.httpBody = body
         do {
-            let (data, response) = try await session.data(for: req)
+            // The computer's answer only: a redirect elsewhere isn't followed (SameOriginRedirects)
+            let (data, response) = try await session.data(for: req, delegate: SameOriginRedirects.shared)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
         } catch {
             throw Failure.off(WebNavigation.words(for: error as NSError))
@@ -81,8 +82,8 @@ struct DesktopAPI {
         }
     }
 
-    /// The start's answer. A missing host is the computer's own name (the address the app reached it at); outputs may
-    /// be names alone or objects.
+    /// The start's answer. A missing host is the computer's own name (the address the app reached it at), another host
+    /// must be the computer's (ShareHost); outputs may be names alone or objects.
     static func share(from data: Data, machine: URL) throws -> Share {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let port = (o["port"] as? NSNumber)?.intValue, (1...65535).contains(port),
@@ -90,6 +91,10 @@ struct DesktopAPI {
             throw Failure.refused("The computer's answer wasn't a screen to show.")
         }
         let host = (o["host"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? machine.host ?? ""
+        // The password and the user's taps and keys go only to the computer itself (ShareHost, #5623)
+        guard ShareHost.allowed(host, machine: machine) else {
+            throw Failure.refused("The computer named another machine for its screen (\(host)), so the app didn't connect.")
+        }
         let outputs: [Output] = (o["outputs"] as? [Any] ?? []).compactMap { item in
             if let name = item as? String { return Output(name: name, label: name) }
             guard let d = item as? [String: Any], let name = d["name"] as? String, !name.isEmpty else { return nil }
