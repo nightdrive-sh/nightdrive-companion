@@ -1,7 +1,7 @@
 import XCTest
 
 /// tools/shots-sim.sh's pictures for a release and the docs (Nightdrive #3054): the app on Companion's demo, on its side
-/// (an iPad's usual way): the home with its tiles, the Sessions view with a tile for each session, then a session's own
+/// on an iPad (its usual way), upright on a phone: the home with its tiles, the Sessions view with a tile for each session, then a session's own
 /// view, each opened by a real tap as a user's. Skipped unless the script sets SHOTS_COMPUTER.
 ///
 /// A screenshot is asked of the script by writing `<name>.want` in SHOTS_DIR and waiting for `<name>.png`: simctl's
@@ -14,7 +14,8 @@ final class ShotsUITests: XCTestCase {
 
     func testTheHomeAndASessionsView() throws {
         guard let computer = env["SHOTS_COMPUTER"] else { throw XCTSkip("run by tools/shots-sim.sh") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        // An iPad on its side, as it's usually held; a phone upright (Nightdrive #5613)
+        XCUIDevice.shared.orientation = UIDevice.current.userInterfaceIdiom == .pad ? .landscapeLeft : .portrait
         let app = XCUIApplication()
         // In English whatever the simulator speaks: the page's dates (a task's "Fri") follow the app's language
         app.launchArguments = ["-machine.url", computer, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]

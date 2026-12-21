@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # tools/shots-compose.sh BACKGROUND OUT.jpg SHOT.png... — tools/shots-sim.sh's pictures as a release's or the docs'
 # picture (Nightdrive #3054): each shot in a plain iPad (a dark bezel, the screen's round corners), side by side on
-# BACKGROUND (a Nightdrive wallpaper), 2400 pixels wide as the earlier releases' pictures. Runs where ImageMagick 7
+# BACKGROUND (a Nightdrive wallpaper), 2400 pixels wide as the earlier releases' pictures (WIDTH= another). An upright
+# shot is a phone's (Nightdrive #5613): rounder corners, a thinner bezel and the Dynamic Island. Runs where ImageMagick 7
 # is (`magick`), on Linux after `scp` of the shots.
 set -euo pipefail
 [ $# -ge 3 ] || { echo "usage: tools/shots-compose.sh BACKGROUND OUT.jpg SHOT.png..." >&2; exit 2; }
@@ -10,7 +11,7 @@ shift 2
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-WIDTH=2400          # the picture's width, as 0.5's and 0.6's
+WIDTH=${WIDTH:-2400}  # the picture's width, as 0.5's and 0.6's
 PAD=90              # around the iPads and between them
 BEZEL=26            # the frame round the screen, at the screen's scale below
 SCREEN_R=34         # the screen's corners
@@ -25,11 +26,20 @@ iw=$(( (WIDTH - PAD * (n + 1)) / n ))     # one iPad's outer width
 i=0
 for shot in "$@"; do
   read -r sw sh < <(magick identify -format '%w %h\n' "$shot")
-  bg=$(magick "$shot" -format '%[pixel:p{20,1000}]' info:)
-  # The handle is mid grey (128,128,128) over the page's background: only its pixels go, not a tile's corner by it
-  magick "$shot" -fill "$bg" -draw "rectangle $DATE_BOX" \
-    -region "${HANDLE_BOX}x${HANDLE_BOX}+$((sw - HANDLE_BOX))+$((sh - HANDLE_BOX))" -fuzz 18% -opaque 'rgb(128,128,128)' \
-    +region "$TMP/clean.png"
+  if [ "$sh" -gt "$sw" ]; then
+    # A phone upright (3x): its own corners (roundrectangle takes twice SCREEN_R, some 170 px), and the Dynamic Island the simulator's picture leaves out. No date
+    # or window handle to clean: a phone's status bar has the time alone.
+    SCREEN_R=85 BEZEL=22 FRAME_R=$((SCREEN_R + BEZEL))
+    iw_=378 ih_=111 iy=33
+    magick "$shot" -fill black -draw "roundrectangle $(((sw - iw_) / 2)),$iy $(((sw + iw_) / 2)),$((iy + ih_)) \
+      $((ih_ / 2)),$((ih_ / 2))" "$TMP/clean.png"
+  else
+    bg=$(magick "$shot" -format '%[pixel:p{20,1000}]' info:)
+    # The handle is mid grey (128,128,128) over the page's background: only its pixels go, not a tile's corner by it
+    magick "$shot" -fill "$bg" -draw "rectangle $DATE_BOX" \
+      -region "${HANDLE_BOX}x${HANDLE_BOX}+$((sw - HANDLE_BOX))+$((sh - HANDLE_BOX))" -fuzz 18% \
+      -opaque 'rgb(128,128,128)' +region "$TMP/clean.png"
+  fi
   # The screen's round corners, then the bezel round it
   magick "$TMP/clean.png" \( +clone -alpha extract -fill black -colorize 100 -fill white \
     -draw "roundrectangle 0,0 $((sw - 1)),$((sh - 1)) $((SCREEN_R * 2)),$((SCREEN_R * 2))" \) \
