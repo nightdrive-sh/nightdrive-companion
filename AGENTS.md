@@ -108,7 +108,12 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   too) and App Store profiles "<bundle> App Store (API)" that `tools/profiles.py` keeps for it (`tools/asc.py`: one
   API call). `--export-only` signs the ipa without uploading. Each upload spends a build number (100 + commit count):
   commit first. (build.sh needs a real `.git` on the Mac: from a task's worktree, mac.sh copies only its `.git` file.)
-- No signing keys, API keys, ssh addresses or tailnet names in the repo.
+- No signing keys, API keys, ssh addresses or tailnet names in the repo. It goes public on GitHub
+  (nightdrive-sh/nightdrive-companion, Nightdrive #5620): no personal content either, in code, tests, the demo,
+  pictures or commit messages (made-up names, `laptop.tailnet.ts.net`, `/home/someone`).
+- CI (`.github/workflows/ci.yml`): on Linux `.github/ci/check.py --secrets` (bash -n and shellcheck on every script
+  with no baseline, the Python tools and data files parse, gitleaks over the history with `.gitleaks.toml`), run it
+  before committing a script; on macOS `tools/test.sh` against nightdrive-hub's main.
 
 **Behaviour worth knowing**
 - WKWebView has `webkitSpeechRecognition` and grants it without the page asking, once the app has the microphone

@@ -1,0 +1,59 @@
+name: CI
+
+# Linux: the checks in .github/ci/check.py (bash -n and shellcheck on the scripts, the Python tools and data files
+# parse, gitleaks over the whole history); run them locally the same way: .github/ci/check.py --secrets.
+# macOS: the Swift packages' tests (tools/test.sh: the Hub sync, the page's copy, notifications, the Desktop's start,
+# the shell's rules), the sync's against the nightdrive-hub server checked out beside them. The app itself is built
+# with Xcode on the maintainer's Mac (build.sh), not here: its signing and the newest SDK aren't on GitHub's runners.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # Fedora, as Nightdrive's and the Hub's CI: ShellCheck and gitleaks come as its signed packages, not as downloads
+    # or third-party actions. By tag, not digest: Fedora's registry drops an old digest within weeks, and this job
+    # holds no secret and can write nothing.
+    container: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Install the tools
+        run: dnf -y -q install git-core python3 ShellCheck gitleaks
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks reads every commit
+          persist-credentials: false
+      - name: Check
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          python3 -I .github/ci/check.py --secrets
+
+  swift:
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Hub's server, for the sync's tests against a real Hub (Tests/HubSyncTests/TestHub.swift: python3 -m hub)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nightdrive-sh/nightdrive-hub
+          path: nightdrive-hub
+          persist-credentials: false
+      - name: Swift tests
+        run: |
+          xcodebuild -version
+          DEVELOPER_DIR="$(xcode-select -p)" NIGHTDRIVE_HUB="$GITHUB_WORKSPACE/nightdrive-hub" tools/test.sh

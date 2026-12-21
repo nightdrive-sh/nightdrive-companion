@@ -1,0 +1,3 @@
+# SC2329 (a function never invoked) is wrong here: the simulator scripts pass their helpers by name to check, wait
+# and trap ("check NAME look_says …"), which ShellCheck can't follow.
+disable=SC2329

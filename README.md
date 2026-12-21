@@ -1,69 +1,78 @@
-# Nightdrive for iPad and iPhone
+# Nightdrive Companion for iPad and iPhone
 
-Nightdrive's Companion as an app: your Claude Code sessions, Dictate and your Actions, from the computer running
-[Nightdrive](https://nightdrive.sh), over Tailscale. The app is a thin native shell: the views are Companion's own web
-page (Nightdrive's `config/companion/web`, `docs/companion.md`), and the app adds what a web app can't have:
+The iOS app of [Nightdrive](https://nightdrive.sh)'s Companion: your Claude Code sessions, Tasks, Notes, Inbox, Deck,
+dictation and your own buttons from the computer running Nightdrive, on an iPad or iPhone, over Tailscale from
+anywhere.
 
-- **It opens with the computer off.** The app keeps a copy of the page, brought up to date whenever the computer
-  answers (only the files that changed), and opens it from there. The computer's parts (Sessions, Dictate, Actions)
-  dim and say *isn't on* and when it was last seen; a change to the page reaches the app without a new build.
+**Get it:** [public beta in TestFlight](https://testflight.apple.com/join/RyMRtfJw). What it does and how to use it:
+Nightdrive's [Companion guide](https://github.com/nightdrive-sh/nightdrive/blob/main/docs/companion.md).
 
-- **The microphone, once.** iOS asks once, for the app, and the page never asks again (a web app on the home screen
-  asks now and then).
-- **Native dictation.** The page's hold-to-talk buttons use Apple's speech recognition on the device, through a bridge
-  the app gives the page (Nightdrive's `config/companion/protocol.md` › The app).
-- **The computer's microphone.** With the computer's lid closed, its dictation key listens through the app while it is
-  open in front: it shows *Listening for <computer>*, and keeps the screen on while charging (`docs/companion.md`).
+## Requirements
 
-- **Several computers and the Hub.** It keeps their addresses in the Keychain and shows whether each answers; tap
-  the computer's name on the page to pick another or set the Hub's.
-- **Its own copy of Tasks from the [Hub](https://github.com/nightdrive-sh/nightdrive-hub).** Synced while it is open
-  (another device's change is here within a second), when it goes to the background, and now and then in the
-  background; a change made without the Hub waits in the copy and goes when it answers. The page's Tasks tab reads
-  and writes that copy, never the computer: tasks are listed, added, ticked and edited with the computer off and with
-  no network. A task edited on two devices is merged field by field, as Nightdrive's Tasks does (the Hub's shared
-  cases hold both to it), and the fields the app doesn't know are kept as they came.
-- **Its own copy of Notes from the Hub**, synced the same way. The page's Notes view reads and writes it: notes are
-  listed, searched, read and written with the computer off and with no network. As between Nightdrive's computers, a
-  note edited here and elsewhere before they synced is kept twice, this device's as "Title (iPhone)", and a note
-  renamed on one side and edited on the other keeps the edit under its new name.
+- A computer running **Nightdrive 0.7** or newer, with Companion turned on (Settings › Companion, or
+  `nightdrive companion on`). It shows the address, `https://<computer>.<tailnet>.ts.net:8443`.
+- An **iPad or iPhone** with iOS 26 or newer.
+- **Tailscale** on both, logged in as the same user. Only the computer's own Tailscale user gets in.
+- Optional: a [Nightdrive Hub](https://github.com/nightdrive-sh/nightdrive-hub), for Tasks, Notes, Inbox and Recorder
+  with the computer off.
 
-- **A demo, with no computer.** *Try the demo* on the computers' screen adds a made-up computer, answered from inside
-  the app (a recording of Companion's demo): sessions, tasks, notes, inbox, calendar and music to look around, and
-  nothing sent anywhere. What would act on a computer says it's the demo. Swipe it away like any computer.
+## What the app adds
 
-It is in TestFlight for now.
+The views are Companion's own web page, from Nightdrive's repo (`config/companion/web`, its `protocol.md`); this app
+is a thin native shell around it and does what a web page can't:
 
-## Using it
+- **Opens with the computer off.** It keeps a copy of the page, updated whenever the computer answers, and opens it
+  from there; the computer's parts dim and say when it was last seen. A change to the page needs no new app.
+- **Its own copy from the Hub.** Tasks, Notes and Inbox are synced with the Hub in the app and in the background, and
+  read and written with the computer off and no network; changes made offline wait and go when the Hub answers.
+- **Microphone and dictation.** iOS asks once, and the page's dictation uses Apple's speech recognition on the device.
+  With the computer's lid closed, the app can be the computer's microphone.
+- **Recorder.** Records in the background, locked too, and sends the recording to the computer (or the Hub) for
+  transcription.
+- **Notifications,** end-to-end encrypted: the relay can't read them (RFC 8291).
+- **The computer's screen** (Desktop): its screen over VNC, mirrored or as an extra display.
+- **Several computers.** Their addresses are kept in the Keychain; tap the computer's name on the page to pick
+  another or set the Hub's address.
+- **A demo with no computer:** *Try the demo* on the computers' screen opens a made-up computer answered from inside
+  the app.
 
-1. On the computer, turn Companion on (Settings › Companion, or `nightdrive companion on`). It shows the address,
-   `https://<computer>.<tailnet>.ts.net:8443`.
-2. Tailscale on, on the iPad or iPhone too, logged in as the same user.
-3. Open the app and type or paste the address. It remembers it; more computers and the Hub's address (what the
-   Hub's install printed, `https://hub.<tailnet>.ts.net:8470`) are on the same screen, under the computer's name.
+## Building it yourself
 
-Only the computer's own Tailscale user gets in, as with the web app. If the computer can't be reached, the app says why,
-with *Try again* and *Change computer*.
+The app is built on a Mac with **Xcode 27** (iOS 26 SDK, Swift 6). The project is hand-written with
+file-system-synchronized groups: a new file in `Nightdrive/` needs no project edit. Its one dependency,
+[RoyalVNCKit](https://github.com/royalapplications/royalvnc) (MIT), comes through Swift Package Manager, pinned by
+revision.
 
-## Building
+1. Open `Nightdrive.xcodeproj` and pick your own team under *Signing & Capabilities* for the three targets (the
+   project has Nightdrive's), and give the bundle id `sh.nightdrive.app` a prefix of yours if Xcode can't register it
+   (the extension's is `<bundle id>.notifications`, the keychain group `<bundle id>.shared`).
+2. Run the *Nightdrive* scheme on your device or a simulator.
 
-The app is built on a Mac with Xcode 27 (iOS 26, Swift 6). The project is hand-written with file-system-synchronized
-groups: a new file in `Nightdrive/` needs no project edit.
+A build signed by another team gets no notifications from Nightdrive's relay: Apple delivers them only to the team
+that holds the push key. Everything else works the same.
 
-- `./build.sh`: archive, sign and upload to TestFlight (`--archive-only` to check the build without credentials).
-- `tools/sim.sh URL`: the debug build in the simulator, with the page at URL and a check of what the page gets
-  (speech recognition, microphone), and a screenshot.
-- `tools/test.sh`: the Hub sync's tests (`swift test`): the Hub's shared cases and the sync against a real Hub, the
-  [nightdrive-hub](https://github.com/nightdrive-sh/nightdrive-hub) repo's server, from `../nightdrive-hub`.
-- `tools/web-sim.sh`: the page's copy in the simulator against Companion's demo: opened from the copy, with the
-  computer off, and a changed file at the next open.
-- `tools/hub-sim.sh`: the sync in the simulator against a test Hub: the copy, a change waiting while the Hub is
-  away, and sent when it is back.
-- `tools/tasks-sim.sh`: the Tasks tab in the simulator against a test Hub, a computer synced to it and Companion's
-  demo: with the computer's Companion off and the Hub away, a task added and another ticked; the Hub back, both on the
-  computer, and the new one's number in the app.
-- `tools/notes-sim.sh`: the Notes view in the simulator the same way: with the computer's Companion off and the Hub
-  away, a note edited and a new one written; the Hub back, both in the computer's `~/Notes`; a note edited on both
-  sides kept as two files.
-- `tools/mac.sh COMMAND`: from another machine, copies the tree (and `../nightdrive-hub`, and Nightdrive's Hub and
-  Tasks code from `../dotfiles` or `$NIGHTDRIVE_DOTFILES`) to the Mac and runs COMMAND there.
+### Tests
+
+- `tools/test.sh`: the Swift packages' tests (`swift test` on a Mac): the Hub sync, the page's copy, notifications,
+  the Desktop's start and the shell's rules (`Package.swift`). The sync's tests run against a real Hub, the
+  [nightdrive-hub](https://github.com/nightdrive-sh/nightdrive-hub) server checked out beside this repo
+  (`../nightdrive-hub`, or `$NIGHTDRIVE_HUB`).
+- `tools/*-sim.sh`: end-to-end checks in the simulator, each against a test Hub or Companion's demo; the comment at
+  the top of each says what it needs. `tools/mac.sh COMMAND` copies the tree to a Mac (its ssh address in `.mac` or
+  `$NIGHTDRIVE_MAC`) and runs COMMAND there, for writing the code on another machine.
+- `.github/ci/check.py`: what CI runs on Linux (ShellCheck, the Python tools' syntax, gitleaks); CI also runs the
+  Swift tests on macOS.
+
+`build.sh` is Nightdrive's TestFlight upload, with its own App Store Connect key and signing; you don't need it to
+build the app.
+
+## Contributing and security
+
+Issues and pull requests are welcome. Changes to the views belong in
+[Nightdrive's repo](https://github.com/nightdrive-sh/nightdrive) (`config/companion/web`), not here. To report a
+vulnerability, see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). The bundled fonts keep their own licenses: Inter and JetBrains Mono under the SIL Open Font License
+(`Nightdrive/Fonts`). The demo's copy of Companion's page carries the Lucide icons (ISC).

@@ -1,7 +1,17 @@
 build/
+.build/
+.swiftpm/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+__pycache__/
 # App Store Connect API key's ids (build.sh) and the Mac's ssh address (tools/mac.sh): never in the repo
 .env
 .mac
+# Signing material, which lives in ~/.appstoreconnect and the Mac's keychains, never here: should one be saved in the
+# checkout by mistake, it stays out of a commit
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile

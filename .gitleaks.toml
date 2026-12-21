@@ -1,0 +1,9 @@
+# gitleaks' default rules, with one known false positive left out: Tests/PushTests/Fixtures/push-vector.json is an
+# RFC 8291 test vector (a throwaway key pair and auth secret made for the test by Ferry's server, protecting nothing),
+# which the generic-api-key rule takes for a secret.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "RFC 8291 test vector: throwaway keys made for the test"
+paths = ['''^Tests/PushTests/Fixtures/push-vector\.json$''']
