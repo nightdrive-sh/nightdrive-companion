@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a computer's notification says once decrypted (Nightdrive #2894's contract):
-/// `{title, body, app, task?, open?, remind?}`.
+/// `{title, body, app, task?, open?, remind?, host?}`.
 /// Only Nightdrive's own notifications are sent: a Tasks run's question, Allow/Deny or report, Claude, Remind.
 struct PushMessage: Decodable, Equatable, Sendable {
     let title: String
@@ -14,16 +14,21 @@ struct PushMessage: Decodable, Equatable, Sendable {
     let open: String?
     /// A reminder's id (Nightdrive #4498): its notification has the desktop banner's Done and Later (RemindAction)
     let remind: String?
+    /// The reminder's computer by its name on the Hub, there only when the Hub takes its answers (Nightdrive #5733):
+    /// Done and Later go there when the computer doesn't answer
+    let host: String?
 
-    private enum CodingKeys: String, CodingKey { case title, body, app, task, open, remind }
+    private enum CodingKeys: String, CodingKey { case title, body, app, task, open, remind, host }
 
-    init(title: String, body: String, app: String? = nil, task: Int? = nil, open: String? = nil, remind: String? = nil) {
+    init(title: String, body: String, app: String? = nil, task: Int? = nil, open: String? = nil, remind: String? = nil,
+         host: String? = nil) {
         self.title = title
         self.body = body
         self.app = app
         self.task = task
         self.open = open
         self.remind = remind
+        self.host = host
     }
 
     /// Lenient where a sender might differ: a task's number as "4360" or "#4360", an empty `open` as none
@@ -43,6 +48,9 @@ struct PushMessage: Decodable, Equatable, Sendable {
         open = session?.isEmpty == false ? session : nil
         let id = (try? c.decodeIfPresent(String.self, forKey: .remind)) ?? nil
         remind = id.flatMap { RemindAction.isID($0) ? $0 : nil }
+        // The same letters as an id (Nightdrive's phones.HOST): a part of the answer's path on the Hub
+        let of = (try? c.decodeIfPresent(String.self, forKey: .host)) ?? nil
+        host = of.flatMap { RemindAction.isID($0) ? $0 : nil }
     }
 
     /// The notification's category: a reminder with its id gets the buttons (RemindAction.category), the rest none
@@ -71,8 +79,19 @@ struct PushNotice: Equatable, Sendable {
         if let task = message.task { out["task"] = task }
         if let open = message.open { out["open"] = open }
         if let app = message.app { out["app"] = app }
-        if let remind = message.remind { out["remind"] = remind }
+        if let remind = message.remind {
+            out["remind"] = remind
+            out["body"] = message.body      // what an answer through the Hub says of it (RemindAnswer.message)
+        }
+        if let host = message.host { out["host"] = host }
         return out
+    }
+
+    /// Whether a notification on the screen (its userInfo) is this one's reminder told earlier: by the computer and by
+    /// the Hub, or before a Later. The new one takes its place (NotificationService).
+    func replaces(_ shown: [AnyHashable: Any]) -> Bool {
+        guard message.category != nil, let old = PushTarget(userInfo: shown, keys: { nil }) else { return false }
+        return old.remind == message.remind && old.address == address
     }
 }
 
@@ -83,12 +102,17 @@ struct PushTarget: Equatable, Sendable {
     let session: String?
     /// A reminder's id: what its Done and Later answer (RemindAction)
     let remind: String?
+    /// The reminder's computer on the Hub, when its answers may go there, and its text
+    let host: String?
+    let body: String?
 
-    init(address: String, task: Int?, session: String?, remind: String? = nil) {
+    init(address: String, task: Int?, session: String?, remind: String? = nil, host: String? = nil, body: String? = nil) {
         self.address = address
         self.task = task
         self.session = session
         self.remind = remind
+        self.host = host
+        self.body = body
     }
 
     /// From a tapped notification's userInfo: what the extension opened (`notice`), or, when it didn't get to (its
@@ -96,12 +120,13 @@ struct PushTarget: Equatable, Sendable {
     init?(userInfo: [AnyHashable: Any], keys: () -> PushKeys?) {
         if let n = userInfo["notice"] as? [String: Any], let address = n["address"] as? String {
             self.init(address: address, task: n["task"] as? Int, session: n["open"] as? String,
-                      remind: (n["remind"] as? String).flatMap { RemindAction.isID($0) ? $0 : nil })
+                      remind: (n["remind"] as? String).flatMap { RemindAction.isID($0) ? $0 : nil },
+                      host: (n["host"] as? String).flatMap { RemindAction.isID($0) ? $0 : nil }, body: n["body"] as? String)
             return
         }
         guard let k = keys(), let notice = PushNotice.open(userInfo, keys: k) else { return nil }
         self.init(address: notice.address, task: notice.message.task, session: notice.message.open,
-                  remind: notice.message.remind)
+                  remind: notice.message.remind, host: notice.message.host, body: notice.message.body)
     }
 
     /// The page's event for it (Nightdrive's web/tasks.js and sessions.js listen), as a script for the web view; nil

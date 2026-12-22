@@ -2,7 +2,8 @@ import Foundation
 import UserNotifications
 
 /// A reminder's buttons on its notification (Nightdrive #4498, protocol.md › Push › A reminder's buttons): the desktop
-/// banner's Done and Later, answered on the computer in the background, the app never opening. An Apple Watch shows
+/// banner's Done and Later, answered on the computer in the background (through the Hub while the computer is off, #5734),
+/// the app never opening. An Apple Watch shows
 /// them too: the app has no watch app, so the watch takes the category's actions and the phone runs them.
 enum RemindAction: String, CaseIterable, Sendable {
     case done = "remind.done"
@@ -61,19 +62,60 @@ enum RemindAction: String, CaseIterable, Sendable {
         return req
     }
 
-    /// Sent → nil when the computer took it, or it was answered already (404 "No open reminder": done on the desktop,
-    /// or the watch's press after the phone's); else what to tell: the computer's own words, or that it didn't answer.
-    static func send(_ req: URLRequest, session: URLSession = .shared) async -> String? {
+    /// Later's new time as `remind later` counts it (Nightdrive's remind_open.later_at), for an answer through the Hub:
+    /// 15 or 60 minutes on, or tomorrow at 9:00 by this device's clock. nil for Done.
+    func later(from now: Date, calendar: Calendar = .current) -> Date? {
+        switch self {
+        case .done: nil
+        case .later15: now.addingTimeInterval(15 * 60)
+        case .later60: now.addingTimeInterval(60 * 60)
+        case .tomorrow:
+            calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+                .flatMap { calendar.date(bySettingHour: 9, minute: 0, second: 0, of: $0) }
+        }
+    }
+
+    /// What became of a press sent to the computer
+    enum Reply: Equatable, Sendable {
+        /// Taken, or answered already (404 "No open reminder": done on the desktop, or the watch's press after the
+        /// phone's)
+        case taken
+        /// The computer's no, in its own words: it is on, so the Hub isn't asked
+        case refused(String)
+        /// Nothing, or only tailscale serve's word that Companion isn't running behind it
+        case noAnswer
+    }
+
+    /// A proxy's answers while what is behind it is down (HubClient.gatewayDown)
+    private static let gatewayDown: Set<Int> = [502, 503, 504]
+
+    static func send(_ req: URLRequest, session: URLSession = .shared) async -> Reply {
         do {
             _ = try await PushHTTP.load(req, session: session)
-            return nil
+            return .taken
         } catch PushError.refused(let status, let body) {
             struct Answer: Decodable { let error: String? }
             let why = (try? JSONDecoder().decode(Answer.self, from: Data(body.utf8)))?.error ?? ""
-            if status == 404, why.hasPrefix("No open reminder") { return nil }
-            return why.isEmpty ? "The computer answered \(status)" : why
+            if status == 404, why.hasPrefix("No open reminder") { return .taken }
+            if why.isEmpty, gatewayDown.contains(status) { return .noAnswer }
+            return .refused(why.isEmpty ? "The computer answered \(status)" : why)
         } catch {
-            return "The computer didn't answer"
+            return .noAnswer
+        }
+    }
+
+    /// The press answered: on the computer, or through the Hub when that doesn't answer (Nightdrive #5734). hub: writes
+    /// it there → whether the Hub took it; nil when the reminder has no way through one. A press that did reach the
+    /// computer though its answer got lost does no harm there twice: the computer leaves an answer to a reminder it
+    /// has done or put off already. → nil when it is on its way, else what to tell the user.
+    static func answer(_ req: URLRequest, session: URLSession = .shared,
+                       hub: (@Sendable () async -> Bool)?) async -> String? {
+        switch await send(req, session: session) {
+        case .taken: return nil
+        case .refused(let why): return why
+        case .noAnswer:
+            guard let hub else { return "The computer didn't answer" }
+            return await hub() ? nil : "The computer didn't answer, and the Hub didn't take it either"
         }
     }
 }

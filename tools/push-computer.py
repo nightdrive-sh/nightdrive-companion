@@ -12,6 +12,8 @@ push side of Nightdrive #2894's contract added, until Companion has its own (#43
                                   handed to the simulator ($PUSH_SIM) with simctl as the extension would leave it,
                                   with the reminder's category (Nightdrive #4498): the simulator doesn't run the
                                   notification extension for a simctl push, which sets it on a phone
+    POST   /api/remind/off-…      no answer, the connection closed: a computer that is off, for a press that then goes
+                                  through the Hub (Nightdrive #5734)
 
 Run from Companion's lib/ (it imports its server), with python3-cryptography:
     cd ../nightdrive-companion-web/lib && uv run --with cryptography python3 .../push-computer.py 18765
@@ -19,6 +21,7 @@ Run from Companion's lib/ (it imports its server), with python3-cryptography:
 import base64
 import json
 import os
+import socket
 import struct
 import subprocess
 import sys
@@ -146,6 +149,10 @@ class PushHandler(server.Handler):
         path = self.path.split("?")[0]
         if path == "/mock/send":
             return self._send(200, {"sent": send(self._body())})
+        if path.startswith("/api/remind/off-"):
+            print(f"push-computer: not answering {path}", flush=True)
+            self.close_connection = True
+            return self.connection.shutdown(socket.SHUT_RDWR)
         if path == "/mock/remind":
             return self._send(200, {"sent": remind(self._body())})
         if path == "/api/push/subscribe":

@@ -3,7 +3,7 @@ import XCTest
 
 @testable import Push
 
-/// A computer answering a reminder's press: the status and body it gives, and the requests it got (with their bodies)
+/// A computer answering a reminder's press: the status and body it gives (0: none, it is off), and the requests it got (with their bodies)
 final class StubRemind: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var answer: (Int, String) = (200, #"{"ok": true}"#)
     nonisolated(unsafe) static var asked: [(String, String?, Data?)] = []
@@ -22,6 +22,10 @@ final class StubRemind: URLProtocol, @unchecked Sendable {
         }
         Self.asked.append((request.url!.path, request.value(forHTTPHeaderField: "X-Companion"), body))
         let (status, text) = Self.answer
+        if status == 0 {        // no answer: the computer is off
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(text.utf8))
@@ -100,24 +104,87 @@ final class RemindActionTests: XCTestCase {
     func testSent() async throws {
         let req = try XCTUnwrap(RemindAction.later15.request(machine, id: "r1"))
         let ok = await RemindAction.send(req, session: session)
-        XCTAssertNil(ok)
+        XCTAssertEqual(ok, .taken)
         XCTAssertEqual(StubRemind.asked.first?.0, "/api/remind/r1/later")
         XCTAssertEqual(StubRemind.asked.first?.1, "1")
         XCTAssertEqual(StubRemind.asked.first?.2.flatMap { String(decoding: $0, as: UTF8.self) }, #"{"choice":"15"}"#)
         // Answered already (done on the desktop, the watch's press after the phone's): nothing to tell
         StubRemind.answer = (404, #"{"error": "No open reminder r1: done already, or never came (remind open)"}"#)
         let gone = await RemindAction.send(req, session: session)
-        XCTAssertNil(gone)
+        XCTAssertEqual(gone, .taken)
         // A Later whose timer didn't start: the computer's words
         StubRemind.answer = (500, #"{"error": "The timer didn't start: systemd-run failed"}"#)
         let failed = await RemindAction.send(req, session: session)
-        XCTAssertEqual(failed, "The timer didn't start: systemd-run failed")
+        XCTAssertEqual(failed, .refused("The timer didn't start: systemd-run failed"))
         // A computer without the request (404 of another kind) is told
         StubRemind.answer = (404, #"{"error": "No such request"}"#)
         let unknown = await RemindAction.send(req, session: session)
-        XCTAssertEqual(unknown, "No such request")
-        StubRemind.answer = (502, "Bad gateway")
+        XCTAssertEqual(unknown, .refused("No such request"))
+        StubRemind.answer = (418, "")
         let other = await RemindAction.send(req, session: session)
-        XCTAssertEqual(other, "The computer answered 502")
+        XCTAssertEqual(other, .refused("The computer answered 418"))
+        // tailscale serve's word that Companion isn't running, and no answer at all
+        StubRemind.answer = (502, "Bad gateway")
+        let proxy = await RemindAction.send(req, session: session)
+        XCTAssertEqual(proxy, .noAnswer)
+        StubRemind.answer = (0, "")
+        let off = await RemindAction.send(req, session: session)
+        XCTAssertEqual(off, .noAnswer)
+    }
+
+    /// Through the Hub (Nightdrive #5734): only when the computer doesn't answer
+    func testTheHubIsAskedOnlyWhenTheComputerDoesntAnswer() async throws {
+        let req = try XCTUnwrap(RemindAction.done.request(machine, id: "r1"))
+        let neverAsked: @Sendable () async -> Bool = { XCTFail("the Hub was asked"); return false }
+        let taken = await RemindAction.answer(req, session: session, hub: neverAsked)
+        XCTAssertNil(taken)
+        StubRemind.answer = (500, #"{"error": "remind failed"}"#)
+        let refused = await RemindAction.answer(req, session: session, hub: neverAsked)
+        XCTAssertEqual(refused, "remind failed")
+        StubRemind.answer = (0, "")
+        let left = await RemindAction.answer(req, session: session, hub: { true })
+        XCTAssertNil(left)
+        let neither = await RemindAction.answer(req, session: session, hub: { false })
+        XCTAssertEqual(neither, "The computer didn't answer, and the Hub didn't take it either")
+        let none = await RemindAction.answer(req, session: session, hub: nil)
+        XCTAssertEqual(none, "The computer didn't answer")
+    }
+
+    func testLatersTime() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Helsinki"))
+        func at(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int) -> Date {
+            calendar.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi))!
+        }
+        let now = at(2026, 12, 22, 23, 30)
+        XCTAssertNil(RemindAction.done.later(from: now, calendar: calendar))
+        XCTAssertEqual(RemindAction.later15.later(from: now, calendar: calendar), at(2026, 12, 22, 23, 45))
+        XCTAssertEqual(RemindAction.later60.later(from: now, calendar: calendar), at(2026, 12, 23, 0, 30))
+        XCTAssertEqual(RemindAction.tomorrow.later(from: now, calendar: calendar), at(2026, 12, 23, 9, 0))
+        // Past midnight tomorrow is the day after, and 9:00 stays 9:00 over a clock change (28.3.2027)
+        XCTAssertEqual(RemindAction.tomorrow.later(from: at(2026, 12, 23, 0, 10), calendar: calendar), at(2026, 12, 24, 9, 0))
+        XCTAssertEqual(RemindAction.tomorrow.later(from: at(2027, 3, 27, 12, 0), calendar: calendar), at(2027, 3, 28, 9, 0))
+    }
+
+    func testTheComputersNameOnTheHub() throws {
+        let n = try open(#"{"title":"Reminder","body":"Bins out","app":"remind","remind":"r1","host":"laptop-0a1b2c3d"}"#)
+        XCTAssertEqual(n.message.host, "laptop-0a1b2c3d")
+        let t = try XCTUnwrap(PushTarget(userInfo: ["notice": n.info], keys: { nil }))
+        XCTAssertEqual([t.host, t.body], ["laptop-0a1b2c3d", "Bins out"])
+        // A part of a path on the Hub: nothing else gets there
+        XCTAssertNil(try open(#"{"title":"R","app":"remind","remind":"r1","host":"../push"}"#).message.host)
+        XCTAssertNil(try open(#"{"title":"R","app":"remind","remind":"r1"}"#).message.host)
+        XCTAssertNil(PushTarget(userInfo: ["notice": ["address": "a", "remind": "r1", "host": "a/b"]], keys: { nil })?.host)
+    }
+
+    func testTheSameReminderToldAgainReplacesTheEarlierOne() throws {
+        let n = try open(#"{"title":"Reminder","body":"Bins out","app":"remind","remind":"r1"}"#)
+        XCTAssertTrue(n.replaces(["notice": n.info]))
+        XCTAssertFalse(n.replaces(["notice": ["address": "addr1", "remind": "r2"]]))
+        XCTAssertFalse(n.replaces(["notice": ["address": "addr2", "remind": "r1"]]), "another computer's rule by the same id")
+        XCTAssertFalse(n.replaces(["notice": ["address": "addr1", "task": 3]]))
+        XCTAssertFalse(n.replaces([:]))
+        let task = try open(#"{"title":"T","app":"tasks","task":3}"#)
+        XCTAssertFalse(task.replaces(["notice": task.info]))
     }
 }

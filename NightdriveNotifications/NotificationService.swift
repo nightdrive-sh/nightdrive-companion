@@ -5,9 +5,11 @@ import UserNotifications
 /// bytes and a fallback line ("A notification from your computer"), and this puts the title and body in their place,
 /// and what a tap opens (the task or session, the address that names the computer) in `notice` for the app.
 /// Anything that fails leaves the fallback as it is. Its code is the app's Push/ folder, compiled here too.
-final class NotificationService: UNNotificationServiceExtension {
+// @unchecked: iOS calls it on queues of its own; `deliver` is taken under the lock, `content` is set before that
+final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     private static let log = Logger(subsystem: "sh.nightdrive.app", category: "push")
     private var content: UNMutableNotificationContent?
+    private let lock = NSLock()
     private var deliver: ((UNNotificationContent) -> Void)?
 
     override func didReceive(_ request: UNNotificationRequest,
@@ -32,10 +34,35 @@ final class NotificationService: UNNotificationServiceExtension {
         if let category = notice.message.category { content.categoryIdentifier = category }
         content.userInfo["notice"] = notice.info
         Self.log.info("push: opened, from \(notice.address, privacy: .public)")
-        handler(content)
+        guard notice.message.category != nil else { return handler(content) }
+        replaceEarlier(notice) { self.finish() }
+    }
+
+    /// The same reminder's earlier notification taken away (Nightdrive #5734): told by both the computer and the Hub, or
+    /// again after a Later, it is one on the screen, not two. The relay's push has no collapse id, and an extension
+    /// can't give its notification an identifier, so the old one is removed instead.
+    private func replaceEarlier(_ notice: PushNotice, then done: @escaping @Sendable () -> Void) {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { shown in
+            let old = shown.filter { notice.replaces($0.request.content.userInfo) }.map(\.request.identifier)
+            guard !old.isEmpty else { return done() }
+            center.removeDeliveredNotifications(withIdentifiers: old)
+            // The removal has no answer of its own, and iOS may stop the extension once it has delivered: another
+            // question, answered after it, says that it went
+            center.getDeliveredNotifications { _ in done() }
+        }
+    }
+
+    /// Delivered once, by whichever comes first: the look at the shown ones, or the time running out
+    private func finish() {
+        lock.lock()
+        let deliver = self.deliver
+        self.deliver = nil
+        lock.unlock()
+        if let deliver, let content { deliver(content) }
     }
 
     override func serviceExtensionTimeWillExpire() {
-        if let deliver, let content { deliver(content) }
+        finish()
     }
 }

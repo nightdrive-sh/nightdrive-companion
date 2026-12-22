@@ -52,7 +52,10 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   package of its own for its tests: `PushCrypto` (RFC 8291, ported from Ferry's FerryKit), `PushKeychain` (the keys in
   the keychain group the extension shares, its team read by `KeychainTeam`; the state, this device's only, beside
   them), `PushMessage` (the payload, the tap's target and the page's event), `PushRelay` (Ferry's relay API), `PushComputer` (the computer's `/api/push`), `PushState` + `PushRegistrar` (keeping
-  every computer subscribed). `NightdriveUITests/` holds the UI test tools/push-sim.sh runs.
+  every computer subscribed), `RemindAction` (a reminder's Done and Later: to the computer, and when it doesn't answer
+  through the Hub, Nightdrive #5734: `Hub/RemindAnswer` writes `answers/HOST/ID.json`, protocol.md › Through the Hub,
+  straight to the Hub, not into the copy). The extension takes the same reminder's earlier notification away, so one told
+  by the computer and the Hub both is one on the screen. `NightdriveUITests/` holds the UI test tools/push-sim.sh runs.
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.
 - `PrivacyInfo.xcprivacy` (the app's, and NightdriveNotifications' own): the required-reason APIs a release uses
@@ -87,6 +90,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
   The simulator doesn't run notification service extensions for a simctl push (checked on iOS 27): the banner there is
   the relay's fallback; the title and body show only on a device, through the real relay (Nightdrive #4359).
+- `tools/mac.sh tools/remind-sim.sh`: a reminder's buttons (Nightdrive #4498) pressed on its banner with the app in the
+  background: two answered by the test computer, two it doesn't answer found on a test Hub (#5734).
 - `tools/mac.sh tools/desktop-sim.sh HOST PORT USER PASSWORD`: #4363's done-when in the simulator: a test computer
   (`tools/desktop-computer.py`) hands out a test wayvnc's screen, e.g. a Nightdrive sandbox's on the tailnet (`nightdrive
   sandbox --name N vnc`, then wayvnc again with a config of `enable_auth`, `relax_encryption`, `username`, `password`);

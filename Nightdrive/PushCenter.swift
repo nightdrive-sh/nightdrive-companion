@@ -15,7 +15,7 @@ struct PushOpening: Equatable {
 /// token, keeping every computer subscribed through the relay (PushRegistrar), taps, and a reminder's buttons (#4498).
 @MainActor @Observable final class PushCenter: NSObject {
     static let shared = PushCenter()
-    private static let log = Logger(subsystem: "sh.nightdrive.app", category: "push")
+    nonisolated private static let log = Logger(subsystem: "sh.nightdrive.app", category: "push")
 
     /// Companion's relay: Ferry's relay code installed for sh.nightdrive.app (Nightdrive #4359)
     static let relay: URL = {
@@ -123,20 +123,41 @@ struct PushOpening: Equatable {
         opening = PushOpening(machine: machine, script: target.script)
     }
 
-    /// A reminder's Done or Later pressed (on the watch too): answered on its computer, the app staying in the
-    /// background. iOS takes the notification away; a press that didn't reach the computer says so in one of its own.
+    /// A reminder's Done or Later pressed (on the watch too): answered on its computer, or through the Hub while that is
+    /// off (#5734), the app staying in the background. iOS takes the notification away; a press that reached neither
+    /// says so in one of its own.
     fileprivate func pressed(_ action: RemindAction, _ info: [AnyHashable: Any]) async {
+        let now = Date()        // the press's own time: the computer may take its 8 s not to answer
         guard let target = PushTarget(userInfo: info, keys: { PushKeychain().load() }), let id = target.remind else {
             return Self.log.error("push: \(action.rawValue, privacy: .public) on a notification without a reminder")
         }
         guard let machine = registrar.machine(forAddress: target.address), let req = action.request(machine, id: id) else {
             return await failed("This device no longer has that computer", thread: target.address)
         }
-        guard let why = await RemindAction.send(req) else {
+        guard let why = await RemindAction.answer(req, hub: throughHub(action, id: id, target, now: now)) else {
             return Self.log.info("push: \(action.rawValue, privacy: .public) \(id, privacy: .public): taken")
         }
         Self.log.error("push: \(action.rawValue, privacy: .public) \(id, privacy: .public): \(why, privacy: .public)")
         await failed(why, thread: target.address)
+    }
+
+    /// The press's way to the Hub, for RemindAction.answer; nil when the reminder came without its computer's name there
+    /// (no reminders on the Hub) or this device has no Hub
+    private func throughHub(_ action: RemindAction, id: String, _ target: PushTarget, now: Date) -> (@Sendable () async -> Bool)? {
+        guard let host = target.host, let hub = Places.savedHub else { return nil }
+        let answer = RemindAnswer(id: id, later: action.later(from: now), message: target.body ?? "", made: now)
+        return {
+            let session = HubClient.makeSession()
+            defer { session.finishTasksAndInvalidate() }
+            do {
+                try await answer.send(to: HubClient(base: hub, session: session, timeout: RemindAnswer.timeout), host: host)
+                Self.log.info("push: \(answer.action, privacy: .public) \(id, privacy: .public): left on the Hub")
+                return true
+            } catch {
+                Self.log.error("push: \(id, privacy: .public) to the Hub: \(String(describing: error), privacy: .public)")
+                return false
+            }
+        }
     }
 
     /// "Reminder not changed", with why: the reminder is still open on the computer, and its desktop banner still up

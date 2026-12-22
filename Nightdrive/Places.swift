@@ -43,6 +43,12 @@ final class Places {
         save()
     }
 
+    /// The Hub as last saved, for a reminder's press (PushCenter): iOS may start the app in the background for it, with
+    /// no scene, so with nobody to hand it the app's Places
+    static var savedHub: URL? {
+        Keychain.read(account).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }?.hub
+    }
+
     /// Adds a computer (or finds it) and shows it
     func add(_ url: URL) {
         if !computers.contains(url) { computers.append(url) }
