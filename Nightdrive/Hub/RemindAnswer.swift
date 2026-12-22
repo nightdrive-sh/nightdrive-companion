@@ -36,12 +36,14 @@ struct RemindAnswer: Codable, Equatable, Sendable {
     func path(host: String) -> String { "answers/\(host)/\(id).json" }
 
     /// Writes it over the one there, if any. One pressed later than this (the watch's, another device's) stays: that
-    /// is the newer word, and this one has nothing left to say.
+    /// is the newer word, and this one has nothing left to say. Only to the Hub whose reminders are on: another's, or
+    /// one where they were turned off since the notification, would take it and nobody would read it.
     func send(to hub: HubClient, host: String) async throws {
+        try await Self.checkService(hub)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let body = try encoder.encode(self)
-        var base = 0, tries = Self.tries
+        var base = 0, tries = Self.tries, again = true
         while true {
             do {
                 _ = try await hub.put(Self.collection, path(host: host), body, base: base, hash: HubFolder.hash(body))
@@ -53,7 +55,21 @@ struct RemindAnswer: Codable, Equatable, Sendable {
                 tries -= 1
                 if tries == 0 { throw HubProblem.conflict(there) }
                 base = there.version
+            } catch HubProblem.offline where again {
+                // It answered a moment ago: its word on a write it took may have been lost. The same content again is
+                // fine with the Hub, on any version
+                again = false
             }
+        }
+    }
+
+    /// service.json (Nightdrive's remind_hub.on): the reminders are on, and on the Hub that answers
+    private static func checkService(_ hub: HubClient) async throws {
+        struct Service: Decodable { let on: Bool; let hub: String }
+        let (status, http, data) = try await hub.request("GET", HubClient.fileTarget(collection, "service.json"))
+        guard status == 200, let s = try? JSONDecoder().decode(Service.self, from: data), s.on,
+              s.hub == http.value(forHTTPHeaderField: "Hub-Server") else {
+            throw HubProblem.hub(status: status, code: "no_service", message: "This Hub's reminders aren't on")
         }
     }
 }

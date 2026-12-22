@@ -14,9 +14,31 @@ final class RemindAnswerTests: XCTestCase {
         return try JSONSerialization.jsonObject(with: st.body) as? [String: AnyHashable]
     }
 
+    func on(_ hub: TestHub, _ service: String? = nil, on: Bool = true) async throws {
+        let id = try await hub.client.info().server ?? ""
+        _ = try await hub.put("service.json", #"{"on": \#(on), "hub": "\#(service ?? id)", "service": "s"}"#, base: 0,
+                              collection: "remind")
+    }
+
+    /// No service, one turned off, another Hub's: nothing is written where nobody would read it
+    func testOnlyWhereTheRemindersAreOn() async throws {
+        for (service, isOn) in [(nil, nil), (nil, false), ("another", true)] as [(String?, Bool?)] {
+            let hub = try TestHub()
+            defer { hub.stop() }
+            if let isOn { try await on(hub, service, on: isOn) }
+            do {
+                try await RemindAnswer(id: "r1", later: nil, message: "Tea", made: made).send(to: hub.client, host: host)
+                XCTFail("sent where nobody reads it")
+            } catch HubProblem.hub(_, "no_service", _) {}
+            let there = try await hub.get(path, collection: "remind")
+            XCTAssertEqual(there.version, 0)
+        }
+    }
+
     func testDoneAndLaterAsTheComputerReadsThem() async throws {
         let hub = try TestHub()
         defer { hub.stop() }
+        try await on(hub)
         try await RemindAnswer(id: "r1", later: nil, message: "Tea", made: made).send(to: hub.client, host: host)
         let done = try await json(hub)
         XCTAssertEqual(done, ["id": "r1", "action": "done", "message": "Tea", "made": 1_797_999_300])
@@ -31,6 +53,7 @@ final class RemindAnswerTests: XCTestCase {
     func testANewerAnswerStays() async throws {
         let hub = try TestHub()
         defer { hub.stop() }
+        try await on(hub)
         _ = try await hub.put(path, #"{"id": "r1", "action": "done", "made": 1797999400.5}"#, base: 0, collection: "remind")
         try await RemindAnswer(id: "r1", later: made.addingTimeInterval(900), message: "Tea", made: made)
             .send(to: hub.client, host: host)
@@ -42,6 +65,7 @@ final class RemindAnswerTests: XCTestCase {
     func testOverADeletedAndABrokenOne() async throws {
         let hub = try TestHub()
         defer { hub.stop() }
+        try await on(hub)
         let v = try await hub.put(path, #"{"made": 99999999999}"#, base: 0, collection: "remind")
         _ = try await hub.client.delete("remind", path, base: v)
         try await RemindAnswer(id: "r1", later: nil, message: "Tea", made: made).send(to: hub.client, host: host)

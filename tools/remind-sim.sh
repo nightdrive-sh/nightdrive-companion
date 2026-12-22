@@ -54,6 +54,12 @@ for _ in $(seq 50); do
 done
 [ -n "$HUB_PORT" ] || { echo "the Hub didn't start:"; cat "$DATA/hub.log"; exit 1; }
 
+# Its reminders are on, as `nightdrive hub setup … rules on` leaves them
+HUB_ID=$(curl -sf "http://127.0.0.1:$HUB_PORT/v1/info" | python3 -c 'import json, sys; print(json.load(sys.stdin)["server"])')
+service="{\"on\": true, \"hub\": \"$HUB_ID\", \"service\": \"sim\"}"
+curl -sf -X PUT --data-binary "$service" -H "Hub-Hash: $(printf %s "$service" | shasum -a 256 | cut -d' ' -f1)" \
+  "http://127.0.0.1:$HUB_PORT/v1/c/remind/files/service.json?base=0" >/dev/null || { echo "the Hub took no service.json" >&2; exit 1; }
+
 echo "==> the test computer (demo + push) and the relay"
 (cd "$DATA/root/config/companion/lib" && PUSH_SIM="$SIM" COMPANION_SHARED_FROM="$COMPUTER" \
   exec uv run -q -p "$PYTHON" --with cryptography python3 "$OLDPWD/tools/push-computer.py" "$DEMO_PORT") \

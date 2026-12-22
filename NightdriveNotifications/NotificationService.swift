@@ -42,10 +42,10 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     /// again after a Later, it is one on the screen, not two. The relay's push has no collapse id, and an extension
     /// can't give its notification an identifier, so the old one is removed instead.
     private func replaceEarlier(_ notice: PushNotice, then done: @escaping @Sendable () -> Void) {
-        let center = UNUserNotificationCenter.current()
-        center.getDeliveredNotifications { shown in
+        UNUserNotificationCenter.current().getDeliveredNotifications { shown in
             let old = shown.filter { notice.replaces($0.request.content.userInfo) }.map(\.request.identifier)
             guard !old.isEmpty else { return done() }
+            let center = UNUserNotificationCenter.current()
             center.removeDeliveredNotifications(withIdentifiers: old)
             // The removal has no answer of its own, and iOS may stop the extension once it has delivered: another
             // question, answered after it, says that it went
