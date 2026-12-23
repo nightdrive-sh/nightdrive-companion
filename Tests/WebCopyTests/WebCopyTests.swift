@@ -44,6 +44,17 @@ final class WebCopyTests: XCTestCase {
         try? FileManager.default.removeItem(at: root)
     }
 
+    /// The app's own session with a computer answered in the app (the demo's, #5770): asked there, not on the network
+    func testTheAppsSessionAsksTheProtocolsItIsGiven() async throws {
+        let demo = URL(string: "https://demo.nightdrive.invalid/")!
+        try serve(["index.html": "<p>demo"], version: "1")
+        copy = WebCopy(root: root, machine: demo, session: WebCopy.makeSession(protocols: [StubComputer.self]))
+        let changed = try await copy.sync(timeout: 5)
+        XCTAssertTrue(changed)
+        let index = await copy.file("index.html")
+        XCTAssertEqual(index?.data, Data("<p>demo".utf8))
+    }
+
     func hash(_ s: String) -> String { SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
 
     /// The computer serves FILES, and a manifest of them (with `lie`, one hash that doesn't match its file)

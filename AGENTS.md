@@ -103,6 +103,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   home's first frame, the screen filmed and its frames at 0.2 s steps in `build/start-*.png`, a flat (blank) one
   counted; `START_UITEST=1` runs StartUITests after each, `CONFIG=Release` times a release build. It uses a simulator
   of its own ("Nightdrive start", made the first time) in light mode, where a plain launch screen is white.
+- `tools/mac.sh tools/demo-sim.sh`: #5770's done-when: "Try the demo" on a clean install opens the demo's home, on a
+  simulator made for the run (the keychain keeps the computers through an uninstall). Run it after a change to
+  WebCopy's, AppScheme's or DemoProtocol's requests: a URLSession of its own must be given DemoProtocol.
 - `tools/mac.sh tools/recorder-sim.sh`: #5514's done-when: the app's recorder driven by DebugRecorderProbe with no
   computer: saved after a pause, killed mid-recording and killed paused, each kept by the next rescue as far as it was
   written (a killed paused one loses its last second or so, AVAudioRecorder's buffer).

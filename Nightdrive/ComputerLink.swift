@@ -32,7 +32,9 @@ final class ComputerLink {
 
     init(machine: URL, copy: WebCopy? = nil) {
         self.machine = machine
-        self.copy = copy ?? WebCopy.appDefault(machine: machine)
+        // The demo's computer is answered in the app: the copy's own session must list it, or a clean install's first
+        // sync looks for its address on the network (#5770)
+        self.copy = copy ?? WebCopy.appDefault(machine: machine, protocols: [DemoProtocol.self])
     }
 
     var name: String { Places.name(machine) }

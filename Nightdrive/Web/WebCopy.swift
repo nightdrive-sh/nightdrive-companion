@@ -42,8 +42,9 @@ actor WebCopy {
     }
 
     /// Ephemeral, no cache or cookies: every answer from the computer, and a whole sync ends within its resource
-    /// timeout, not URLSession.shared's seven days of a body that trickles in (#5622)
-    static func makeSession() -> URLSession {
+    /// timeout, not URLSession.shared's seven days of a body that trickles in (#5622). `protocols` are asked first: a
+    /// session of its own doesn't know those registered for URLSession.shared (the app's DemoProtocol, #5770)
+    static func makeSession(protocols: [URLProtocol.Type] = []) -> URLSession {
         let config = URLSessionConfiguration.ephemeral
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
@@ -51,13 +52,15 @@ actor WebCopy {
         config.waitsForConnectivity = false
         config.timeoutIntervalForRequest = fileTimeout
         config.timeoutIntervalForResource = 120
+        config.protocolClasses = protocols + (config.protocolClasses ?? [])
         return URLSession(configuration: config)
     }
 
-    static func appDefault(machine: URL) -> WebCopy {
+    static func appDefault(machine: URL, protocols: [URLProtocol.Type] = []) -> WebCopy {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let key = "\(machine.host ?? "computer")-\(machine.port ?? 443)"
-        return WebCopy(root: support.appendingPathComponent("Web/\(key)", isDirectory: true), machine: machine)
+        return WebCopy(root: support.appendingPathComponent("Web/\(key)", isDirectory: true), machine: machine,
+                       session: makeSession(protocols: protocols))
     }
 
     nonisolated var current: URL { root.appendingPathComponent("current", isDirectory: true) }

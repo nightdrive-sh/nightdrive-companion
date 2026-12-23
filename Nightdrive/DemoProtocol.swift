@@ -3,8 +3,10 @@ import Foundation
 /// The demo's computer (Nightdrive #4996): every request to its address (DemoSnapshot.host) is answered here, from the
 /// snapshot in the app (Demo/companion-demo.json), so the rest of the app takes it as any computer: the page's copy
 /// syncs from it (WebCopy), its requests go there (AppScheme, ProxyLoad), it answers (ComputerLink, Reachability), and
-/// it has no push (its `/api/push` is 404). Registered for URLSession.shared at the start, and given to AppScheme's own
-/// session. "Try the demo" on the computers' screen (PlacesView) adds it; it goes as any computer does (swipe to delete).
+/// it has no push (its `/api/push` is 404). Registered for URLSession.shared at the start, and given to the sessions
+/// of their own that ask the computer: AppScheme's and WebCopy's (#5770). RecorderSender's and HubAskAPI's never get the
+/// demo's address (AppScheme keeps it from both). "Try the demo" on the computers' screen (PlacesView) adds it; it goes as any
+/// computer does (swipe to delete).
 final class DemoProtocol: URLProtocol {
     static let snapshot: DemoSnapshot? = {
         guard let url = Bundle.main.url(forResource: "companion-demo", withExtension: "json"),
