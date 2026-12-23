@@ -106,6 +106,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `tools/mac.sh tools/recorder-sim.sh`: #5514's done-when: the app's recorder driven by DebugRecorderProbe with no
   computer: saved after a pause, killed mid-recording and killed paused, each kept by the next rescue as far as it was
   written (a killed paused one loses its last second or so, AVAudioRecorder's buffer).
+- `tools/mac.sh env NIGHTDRIVE_DOTFILES=DIR tools/awake-sim.sh`: what keeps the screen on (Nightdrive #5731): the
+  browser's Wake Lock, the bridge's `awake` and Studio's Control in the demo, each with the app's idle timer.
 - `tools/demo-snapshot.sh` (on Linux): records Companion's demo into `Nightdrive/Demo/companion-demo.json` from
   Nightdrive's `config/companion` (`$NIGHTDRIVE_COMPANION_WEB`), with a throwaway home. Run it again when the page has
   changed enough that the demo looks old; Nightdrive's `demosnap_test.py` walks the page from such a snapshot.
@@ -129,6 +131,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - WKWebView has `webkitSpeechRecognition` and grants it without the page asking, once the app has the microphone
   (checked in the simulator, 2026-11-19). `navigator.standalone` is false, so the page leaves the left edge to the web
   view's back gesture (`allowsBackForwardNavigationGestures`), which the page's history steps use.
+- The browser's Wake Lock is there on nightdrive:// (a secure context), but a request without a touch is refused
+  (`NotAllowedError`, iOS 26.5's simulator, 2026-12-23): the page keeps the screen on with the bridge's `awake` (#5731).
 - Ask Claude with the computer off (#4422): hub-ask is the Hub's host on port 8471 (`tailscale serve`, Nightdrive's
   config/hub/ask); the app only passes `/api/ask…` there, and the page (askdata.js) asks its `/api/ask/state` itself.
 - Links to other sites open in Safari; the computer's page only stays in the app.

@@ -3,8 +3,9 @@ import UIKit
 import WebKit
 
 /// tools/awake-sim.sh's (`-awakeprobe YES`, Nightdrive #5731): what keeps the screen on in the app's own page. The page
-/// tries the browser's Wake Lock and then the bridge's `awake`, and each step is logged with the app's idle timer as it
+/// tries the browser's Wake Lock, the bridge's `awake` and then Studio's Control, which uses it, and each step is logged with the app's idle timer as it
 /// is a moment after.
+@MainActor
 enum DebugAwakeProbe {
     private static let script = """
     (async () => {
@@ -27,6 +28,17 @@ enum DebugAwakeProbe {
       await wait(1000);
       window.nightdrive.awake(false);
       say("bridge-off");
+      await wait(1000);
+      // Studio's Control itself, with the demo's song
+      const click = async sel => { for (let i = 0; i < 40 && !document.querySelector(sel); i++) await wait(100); document.querySelector(sel)?.click(); };
+      await click('[data-tile="studio"]');
+      await click(".studio [data-control]");
+      await wait(1500);
+      say("control", { song: document.querySelector(".sc-name")?.textContent || "none" });
+      await wait(1000);
+      history.back();
+      await wait(500);
+      say("control-left");
       await wait(1000);
       window.nightdrive.awake(true);
       await wait(500);
