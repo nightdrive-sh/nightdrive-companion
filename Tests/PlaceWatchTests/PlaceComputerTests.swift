@@ -11,8 +11,8 @@ final class StubPlaces: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        var body = Data()
-        if let stream = request.httpBodyStream {        // URLProtocol sees the body as a stream
+        var body = request.httpBody ?? Data()
+        if body.isEmpty, let stream = request.httpBodyStream {      // URLProtocol sees the body as a stream
             stream.open()
             var buffer = [UInt8](repeating: 0, count: 1024)
             while case let n = stream.read(&buffer, maxLength: buffer.count), n > 0 { body.append(buffer, count: n) }

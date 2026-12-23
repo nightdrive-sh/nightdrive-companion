@@ -3,7 +3,8 @@
 <!--
   The app's privacy manifest (#5623, the audit's I3): the required-reason APIs a release build uses, for the App Store.
   No tracking, and nothing collected: what the app sends goes to the user's own computer and Hub (and a notification's
-  token to Nightdrive's relay, its contents encrypted end to end). Keep it in step with the code: a new required-reason
+  token to Nightdrive's relay, its contents encrypted end to end). So too a place's centre and the arrivals and
+  leavings (LocationCenter, #5791): the user's own computer and Hub only. Keep it in step with the code: a new required-reason
   API (boot time, disk space, …) gets its entry here. The Debug* probes are debug builds only and not counted.
   - UserDefaults (CA92.1): the app's own settings and state (Places, ComputerLink's last seen, Recorder's device id,
     PushStore, the Desktop's mode)

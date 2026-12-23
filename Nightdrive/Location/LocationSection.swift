@@ -70,11 +70,11 @@ private struct PlaceRow: View {
                 ProgressView()
             } else {
                 // Borderless: in a Form a plain button takes taps on the whole row
-                Button("Set to where I am now") { if place.centre == nil { set() } else { confirming = true } }
+                Button("Set to where I am now") { if place.centre == nil { setHere() } else { confirming = true } }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Set \(name) to where I am now")
                     .confirmationDialog("Move \(name) to where you are now?", isPresented: $confirming, titleVisibility: .visible) {
-                        Button("Move it here", action: set)
+                        Button("Move it here", action: setHere)
                     }
             }
             if let problem { Text(problem).foregroundStyle(.red).font(.inter(TypeSize.body)) }
@@ -93,7 +93,7 @@ private struct PlaceRow: View {
         }
     }
 
-    private func set() {
+    private func setHere() {
         working = true
         problem = nil
         Task {

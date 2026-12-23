@@ -43,6 +43,14 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   a Tailscale address, loopback only for a computer on loopback), Foundation only, a package for its tests.
   RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not RSA-AES or VeNCrypt: the computer's wayvnc
   runs with relax_encryption and a user (the tailnet encrypts the link).
+- `Nightdrive/Location/`: the places the device comes to and leaves (#5791, Nightdrive's protocol.md › Places), off until
+  the switch on the computers' screen: `LocationCenter` (iOS's side: the permission, a region per circle, which starts the
+  app in the background at a crossing; the one position asked is "Set to where I am now"'s), `LocationSection` (the
+  switch and the places), and `Rules/`, Foundation only and a package for its tests: `PlaceWatchState` (which side of each
+  circle, the crossings nobody has taken yet; a side that changed however it was learnt is a crossing), `PlaceWatcher`
+  (sends them to the computer, else the Hub, else keeps them; tells what is watched), `PlaceComputer` (the requests).
+  `Hub/PlacesOnHub` writes `places/HOST/DEVICE.json`, straight to the Hub as RemindAnswer. The state is in the Keychain,
+  this device only: a backup on another phone would else speak as this one. Never log or keep a position.
 - `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
   like Hub/: `WebManifest` (Nightdrive's `GET /api/app/manifest`, `config/companion/lib/webfiles.py`), `WebCopy` (the
   copy, synced whole or not at all), `WebAPI` (what the page may send on: any `/api/…` path, GET/HEAD/POST). Contract:
@@ -69,7 +77,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `tools/mac.sh tools/sim.sh "$(nightdrive companion url)"`: the debug build in the simulator with the real page (the
   Mac is on the tailnet as the same user), the probe's lines and `build/sim.png` (fetch it with scp). The simulator
   shows the user's real sessions: look, don't press anything.
-- `tools/mac.sh tools/test.sh`: the packages' tests (the sync's, Web, Push, Desktop's start, Core), with the Hub's
+- `tools/mac.sh tools/test.sh`: the packages' tests (the sync's, Web, Push, Desktop's start, the places' rules, Core), with the Hub's
   shared cases against its real server (mac.sh copies `../nightdrive-hub` there). `tools/mac.sh tools/hub-sim.sh`: the done-when of #4070 in the simulator, against a test
   Hub on the Mac's 127.0.0.1 (http only for loopback: `HubAddress`; ATS leaves IP addresses alone, so no
   `NSAllowsLocalNetworking`, #5623). Background refresh
@@ -92,6 +100,10 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   the relay's fallback; the title and body show only on a device, through the real relay (Nightdrive #4359).
 - `tools/mac.sh tools/remind-sim.sh`: a reminder's buttons (Nightdrive #4498) pressed on its banner with the app in the
   background: two answered by the test computer, two it doesn't answer found on a test Hub (#5734).
+- `tools/places-sim.sh` (run it on Linux, not through mac.sh): #5791's done-when: the simulator's location goes home → away →
+  home and the reminder for arriving home comes, straight and through the Hub, also with the app ended. The computer is
+  Nightdrive's own places, reminders and bus in a throwaway home here (`tools/places-computer.py`), which the simulator
+  reaches over ssh.
 - `tools/mac.sh tools/desktop-sim.sh HOST PORT USER PASSWORD`: #4363's done-when in the simulator: a test computer
   (`tools/desktop-computer.py`) hands out a test wayvnc's screen, e.g. a Nightdrive sandbox's on the tailnet (`nightdrive
   sandbox --name N vnc`, then wayvnc again with a config of `enable_auth`, `relax_encryption`, `username`, `password`);
