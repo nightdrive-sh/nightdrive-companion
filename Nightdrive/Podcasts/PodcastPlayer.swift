@@ -14,7 +14,13 @@ import UIKit
 @MainActor
 final class PodcastPlayer: NSObject {
     static let shared = PodcastPlayer()
-    private static let saveEvery: TimeInterval = 30
+    private static let saveEvery: TimeInterval = {
+        #if DEBUG
+        let asked = UserDefaults.standard.double(forKey: "podcasts.saveEvery")     // tools/podcasts-sim.sh's
+        if asked > 0 { return asked }
+        #endif
+        return 30
+    }()
 
     /// The episode the sound is of (its snapshot), nil before the first
     private(set) var episode: PodcastsCopy.JSON?

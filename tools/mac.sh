@@ -44,7 +44,8 @@ if [ -f "$DOT_REPO/config/hub/lib/cli.py" ]; then
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/hypr/scripts/" "$HOST:Projects/nightdrive-computer/config/hypr/scripts/"
   # The signal bus's paths, which Companion's calendarview imports from its tree (wire.py, Nightdrive #3816)
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/signals/" "$HOST:Projects/nightdrive-computer/config/signals/"
-  for p in tasks notes files recorder mail; do     # the Hub's rules import these plugins' libraries (recorder: Nightdrive #4263, mail: #5814)
+  for p in tasks notes files recorder mail podcasts reader; do     # the Hub's rules import these plugins' libraries (recorder: Nightdrive #4263, mail: #5814, podcasts, which uses Reader's: #5741)
+    [ -d "$DOT_REPO/plugins/$p" ] || continue
     rsync -a --delete --exclude __pycache__/ "$DOT_REPO/plugins/$p/" "$HOST:Projects/nightdrive-computer/plugins/$p/"
   done
   # What the page's Tasks view shares with the desktop (Companion's lib/sharedjs.py, Nightdrive #4198): Tasks' app/ is

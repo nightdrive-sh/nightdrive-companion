@@ -54,6 +54,7 @@ struct NightdriveApp: App {
                 if phase != .background { hub.enteredForeground() }
                 #if DEBUG
                 Task { await DebugRecorderProbe.run() }
+                Task { await DebugPodcastsProbe.run() }
                 await DebugHub.run(hub.engine)
                 #endif
             }
