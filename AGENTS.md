@@ -99,9 +99,12 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   Companion's demo with the push endpoints), Ferry's relay code as Companion's relay handing pushes over with simctl,
   and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
   The simulator doesn't run notification service extensions for a simctl push (checked on iOS 27): the banner there is
-  the relay's fallback; the title and body show only on a device, through the real relay (Nightdrive #4359).
+  the relay's fallback; the title and body show only on a device, through the real relay (Nightdrive #4359). It then
+  sends pushes with a forged unencrypted `notice`: the tap and Done must go by the encrypted payload (#5772).
 - `tools/mac.sh tools/remind-sim.sh`: a reminder's buttons (Nightdrive #4498) pressed on its banner with the app in the
-  background: two answered by the test computer, two it doesn't answer found on a test Hub (#5734).
+  background: two answered by the test computer, two it doesn't answer found on a test Hub (#5734). It and push-sim.sh
+  share `tools/uitest-lib.sh`, can run at the same time, and make a simulator for the run (`RUNTIME` for another iOS than
+  the newest): the push state in the Keychain outlives an uninstall, so on a used one iOS never asks (#5814).
 - `tools/places-sim.sh` (run it on Linux, not through mac.sh): #5791's done-when: the simulator's location goes home → away →
   home and the reminder for arriving home comes, straight and through the Hub, also with the app ended. The computer is
   Nightdrive's own places, reminders and bus in a throwaway home here (`tools/places-computer.py`), which the simulator

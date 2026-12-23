@@ -119,7 +119,10 @@ struct PushOpening: Equatable {
     /// A tapped notification: its computer shown, and the task or session opened on its page
     fileprivate func tapped(_ info: [AnyHashable: Any]) {
         guard let target = PushTarget(userInfo: info, keys: { PushKeychain().load() }),
-              let machine = registrar.machine(forAddress: target.address) else { return }
+              let machine = registrar.machine(forAddress: target.address) else {
+            return Self.log.error("push: a tap that leads nowhere: not opened, or not one of the computers")
+        }
+        Self.log.notice("push: a tap: \(target.task.map { "task \($0)" } ?? "no task", privacy: .public)")
         opening = PushOpening(machine: machine, script: target.script)
     }
 

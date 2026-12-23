@@ -8,10 +8,12 @@ push side of Nightdrive #2894's contract added, until Companion has its own (#43
     GET    /mock/subs             {"subs": [...]}: what the app subscribed
     POST   /mock/send             {title, body, app, task?, open?}: encrypted (RFC 8291, aes128gcm) for each
                                   subscription and posted to its endpoint with a VAPID signature (RFC 8292)
-    POST   /mock/remind           {title, body, app, remind}: encrypted for each subscription as /mock/send, but
+    POST   /mock/hand             {title, body, app, remind?, task?}: encrypted for each subscription as /mock/send, but
                                   handed to the simulator ($PUSH_SIM) with simctl as the extension would leave it,
                                   with the reminder's category (Nightdrive #4498): the simulator doesn't run the
-                                  notification extension for a simctl push, which sets it on a phone
+                                  notification extension for a simctl push, which sets it on a phone. With `forged`
+                                  ({task?, remind?}) it also carries a `notice` of that in the clear, as somebody
+                                  else's push could: a tap or a button must go by the encrypted one (#5772)
     POST   /api/remind/off-…      no answer, the connection closed: a computer that is off, for a press that then goes
                                   through the Hub (Nightdrive #5734)
 
@@ -113,20 +115,27 @@ def send(message):
     return out
 
 
-def remind(message):
-    """/mock/remind: the relay's APNs payload (Ferry's relay/src/Relay.php) plus the category the extension sets"""
+def hand(message):
+    """/mock/hand: the relay's APNs payload (Ferry's relay/src/Relay.php) plus the category the extension sets"""
+    forged = message.pop("forged", None)
     with LOCK:
         subs = list(SUBS.values())
     out = []
     for sub in subs:
         address = urllib.parse.urlparse(sub["endpoint"]).path.rstrip("/").rsplit("/", 1)[-1]
         payload = {"aps": {"alert": {"title": message.get("title", ""), "body": message.get("body", "")},
-                           "mutable-content": 1, "sound": "default", "category": "remind"},
+                           "mutable-content": 1, "sound": "default"},
                    "a": address,
                    "m": base64.b64encode(encrypt(json.dumps(message).encode(), sub["p256dh"], sub["auth"])).decode()}
+        if message.get("remind"):
+            payload["aps"]["category"] = "remind"
+        if forged:
+            payload["notice"] = {"address": address, **forged}
         p = subprocess.run(["xcrun", "simctl", "push", os.environ["PUSH_SIM"], "sh.nightdrive.app", "-"],
                            input=json.dumps(payload).encode(), capture_output=True)
         out.append(p.returncode)
+        if p.returncode:
+            print(f"push-computer: simctl: {p.stderr.decode(errors='replace').strip()}", flush=True)
     print(f"push-computer: handed {message.get('body')!r} to the simulator: {out}", flush=True)
     return out
 
@@ -153,8 +162,8 @@ class PushHandler(server.Handler):
             print(f"push-computer: not answering {path}", flush=True)
             self.close_connection = True
             return self.connection.shutdown(socket.SHUT_RDWR)
-        if path == "/mock/remind":
-            return self._send(200, {"sent": remind(self._body())})
+        if path == "/mock/hand":
+            return self._send(200, {"sent": hand(self._body())})
         if path == "/api/push/subscribe":
             if self.headers.get("X-Companion") != "1":
                 return self._send(403, {"error": "Missing X-Companion header"})

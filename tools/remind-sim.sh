@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# tools/remind-sim.sh [DEVICE] — Nightdrive #4498's done-when in the simulator: a reminder's notification has the
+# tools/remind-sim.sh [DEVICE TYPE] — Nightdrive #4498's done-when in the simulator: a reminder's notification has the
 # desktop banner's Done and Later, and a press is answered on the computer without the app opening. A test computer
 # (tools/push-computer.py: Companion's demo, whose POST /api/remind/ID/done|later prints what remind would run) and
 # Ferry's relay code as Companion's relay, as tools/push-sim.sh has them. The UI test (NightdriveUITests/RemindUITests)
 # subscribes, sends two reminders with the app in the background, holds each banner open, checks its four buttons and
 # presses Done on one and Tomorrow 9:00 on the other; this script then checks the computer got both. Two more, whose
 # presses the computer doesn't answer, must be on a test Hub as Nightdrive's protocol.md has them (#5734). The simulator
-# doesn't run the notification extension for a simctl push, so the computer's /mock/remind hands it over with the
+# doesn't run the notification extension for a simctl push, so the computer's /mock/hand hands it over with the
 # category the extension sets on a phone (PushMessage.category, RemindActionTests). Saves build/remind-{banner,buttons,
 # pressed}.png. Runs on the Mac (from Linux: tools/mac.sh tools/remind-sim.sh); needs php and uv (Homebrew) and Ferry's
 # repo at $FERRY_REPO or ../ferry. Exit 1 when a check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=tools/uitest-lib.sh
+. tools/uitest-lib.sh
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 export PATH="/opt/homebrew/bin:$PATH"
 HUB_REPO=${NIGHTDRIVE_HUB:-$(cd .. && pwd)/nightdrive-hub}
@@ -25,12 +27,10 @@ DEMO_PORT=18768
 RELAY_PORT=47291
 DATA=$(mktemp -d -t remind-sim)
 SHOTS=$PWD/build/remind-shots
-DEMO_PID='' RELAY_PID='' SHOOTER_PID='' HUB_PID='' HUB_PORT=''
+DEMO_PID='' RELAY_PID='' SHOOTER_PID='' SIM='' BOOT_PID='' HUB_PID='' HUB_PORT=''
 for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/signals" "$FERRY_REPO/relay/public"; do
   [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }
 done
-SIM=$(xcrun simctl list devices available | sed -n "s/^ *$DEVICE (\([0-9A-F-]*\)).*/\1/p" | head -1)
-[ -n "$SIM" ] || { echo "no simulator named $DEVICE" >&2; exit 2; }
 # Companion in a Nightdrive tree's place: its lib finds config/signals (calendarview's wire) three folders up
 mkdir -p "$DATA/root/config"
 cp -R "$WEB_REPO" "$DATA/root/config/companion"
@@ -39,10 +39,11 @@ ln -s "$COMPUTER/config/signals" "$DATA/root/config/signals"
 # shellcheck disable=SC2329  # run by the EXIT trap
 cleanup() {
   for p in $DEMO_PID $RELAY_PID $SHOOTER_PID $HUB_PID; do kill "$p" 2>/dev/null || true; done
-  xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
+  drop_simulator
   rm -rf "$DATA"
 }
 trap cleanup EXIT
+make_simulator "Nightdrive remind" "$DEVICE"
 
 echo "==> a test Hub"
 (cd "$HUB_REPO" && exec python3 -m hub serve --data "$DATA/hub" --port 0) >"$DATA/hub.log" 2>&1 &
@@ -92,17 +93,13 @@ mkdir -p "$SHOTS"
 SHOOTER_PID=$!
 
 echo "==> the UI test"
-xcrun simctl boot "$SIM" 2>/dev/null || true
-xcrun simctl bootstatus "$SIM" -b >/dev/null
-xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
-xcrun simctl uninstall "$SIM" "$BUNDLE" 2>/dev/null || true   # iOS asks for notifications again
+build_uitests
+wait "$BOOT_PID"
 since=$(date '+%Y-%m-%d %H:%M:%S')
 fail=0
 TEST_RUNNER_PUSH_COMPUTER="http://127.0.0.1:$DEMO_PORT/" TEST_RUNNER_PUSH_RELAY="http://127.0.0.1:$RELAY_PORT/" \
 TEST_RUNNER_PUSH_SHOTS="$SHOTS" TEST_RUNNER_PUSH_HUB="http://127.0.0.1:$HUB_PORT" \
-  xcodebuild -project Nightdrive.xcodeproj -scheme Nightdrive -destination "platform=iOS Simulator,id=$SIM" \
-    -derivedDataPath build/uitest -only-testing:NightdriveUITests/RemindUITests test 2>&1 \
-  | grep -E "push-ui:|error:|XCTAssert|Test Case .*(passed|failed)|\*\* TEST" || fail=1
+  run_uitests RemindUITests || fail=1
 
 sleep 2   # the second press's request
 for want in "done r1" "later r2 tomorrow"; do
@@ -128,8 +125,7 @@ off-1 done 0 Water the plants
 off-2 later 900 Feed the cat
 ANSWERS
 echo "==> the app said:"
-xcrun simctl spawn "$SIM" log show --start "$since" --style compact \
-  --predicate 'subsystem == "sh.nightdrive.app" AND category == "push"' | grep -o 'push: .*' | sed 's/^/      /' || true
+app_said "$since"
 echo "==> the computer said:"
 grep -E 'push-computer:|companion: remind|/api/remind' "$DATA/computer.log" | sed 's/^/      /'
 for n in banner buttons pressed; do [ -f "$SHOTS/$n.png" ] && cp "$SHOTS/$n.png" "build/remind-$n.png"; done
