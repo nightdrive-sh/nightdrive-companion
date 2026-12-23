@@ -68,6 +68,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   `Nightdrive/` needs no edit, a new target does.
 - `PrivacyInfo.xcprivacy` (the app's, and NightdriveNotifications' own): the required-reason APIs a release uses
   (UserDefaults CA92.1, file timestamps C617.1, #5623). A new one (boot time, disk space…) gets its entry there.
+  The app's also declares the push token the relay keeps (Device ID, not linked, no tracking, #5816), as App Store
+  Connect's answers do: change both together.
 - Bundle ID `sh.nightdrive.app`, team 279G2UNHPN (Feature's, Ferry's), shown as *Nightdrive*.
 
 **Building** (Xcode is only on the Mac; the code is written on Linux)

@@ -2,9 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   The app's privacy manifest (#5623, the audit's I3): the required-reason APIs a release build uses, for the App Store.
-  No tracking, and nothing collected: what the app sends goes to the user's own computer and Hub (and a notification's
-  token to Nightdrive's relay, its contents encrypted end to end). So too a place's centre and the arrivals and
-  leavings (LocationCenter, #5791): the user's own computer and Hub only. Keep it in step with the code: a new required-reason
+  No tracking. Collected: only the push token Nightdrive's relay keeps (Device ID, #5816), the same as App Store
+  Connect's answers and Ferry's manifest; a notification's contents pass it encrypted end to end. All else the app sends
+  goes to the user's own computer and Hub, so too a place's centre and the arrivals and leavings (LocationCenter,
+  #5791), so Location isn't declared. Keep it in step with the code: a new required-reason
   API (boot time, disk space, …) gets its entry here. The Debug* probes are debug builds only and not counted.
   - UserDefaults (CA92.1): the app's own settings and state (Places, ComputerLink's last seen, Recorder's device id,
     PushStore, the Desktop's mode)
@@ -18,7 +19,21 @@
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
-	<array/>
+	<array>
+		<!-- The APNs token the push relay keeps per phone, so a computer's notification reaches it; nothing else -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeDeviceID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
