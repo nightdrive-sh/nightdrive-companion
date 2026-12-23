@@ -44,6 +44,8 @@ actor HubEngine {
 
     private var running: Task<HubStatus, Never>?
     private var again = false
+    /// The one collection the running sync is of (sync(only:)); nil: all of them
+    private var scope: String?
     private var idle: Task<Bool, Never>?        // the live loop's wait or pause, which a change here cuts short
 
     init(folder: HubFolder, rules: [any HubRule], url: URL?, timeout: TimeInterval = HubClient.timeout,
@@ -167,11 +169,20 @@ actor HubEngine {
         return await t.value
     }
 
+    /// One sync of one collection: Podcasts', as an episode plays with the screen locked, where looking through every
+    /// other collection each half minute would only use the battery. While another sync runs, that one runs once more
+    @discardableResult
+    func sync(only collection: String) async -> HubStatus {
+        if running == nil { scope = collection }
+        return await sync()
+    }
+
     private func syncLoop() async -> HubStatus {
         repeat {
             again = false
             interrupted = nil
             await syncOnce()
+            scope = nil         // once more is of everything: who asked meanwhile may have changed any of them
         } while again && !Task.isCancelled
         running = nil
         return status
@@ -204,7 +215,7 @@ actor HubEngine {
             let list = try await client.collectionList()
             let newest = Dictionary(list.map { ($0.name, $0.version) }, uniquingKeysWith: max)
             let files = Dictionary(list.compactMap { c in c.files.map { (c.name, $0) } }, uniquingKeysWith: max)
-            for rule in rules {
+            for rule in rules where scope == nil || scope == rule.name {
                 status.collection = rule.name
                 publish(status)
                 let s = HubSync(hub: client, rule: rule, folder: folder, progress: progress)

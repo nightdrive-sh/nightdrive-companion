@@ -20,7 +20,10 @@ import Foundation
 ///   that an edit wins and brings the file back). The default: never;
 /// - goesWith(path): the path whose deletion here takes path with it (an Inbox message's file goes with its
 ///   message.json), so a file new from elsewhere isn't fetched into what was deleted here; nil (the default): path goes
-///   on its own.
+///   on its own;
+/// - mergeWithoutBase(path, mine, theirs): as merge, where no version was agreed (a first sync) or none is kept: nil (the
+///   default) keeps both. Podcasts' files say by themselves which came last;
+/// - refuses(path, data): content that isn't such a file is neither sent nor taken (Podcasts). The default: none.
 ///
 /// The defaults are the cautious ones every app starts from: the other side of a conflict and a deleted file go to
 /// the kept folder (HubFolder), where they wait for a person.
@@ -37,6 +40,8 @@ protocol HubRule: Sendable {
     func movedAway(_ path: String, to: String, in folder: HubFolder) throws
     func deletionWins(_ path: String) -> Bool
     func goesWith(_ path: String) -> String?
+    func mergeWithoutBase(_ path: String, mine: Data, theirs: Data) -> Data?
+    func refuses(_ path: String, _ data: Data) -> Bool
 }
 
 extension HubRule {
@@ -49,6 +54,8 @@ extension HubRule {
     func movedAway(_ path: String, to: String, in folder: HubFolder) throws { try putAway(path, in: folder) }
     func deletionWins(_ path: String) -> Bool { false }
     func goesWith(_ path: String) -> String? { nil }
+    func mergeWithoutBase(_ path: String, mine: Data, theirs: Data) -> Data? { nil }
+    func refuses(_ path: String, _ data: Data) -> Bool { false }
 
     func keepBoth(_ path: String, _ data: Data, in folder: HubFolder) throws -> String? {
         let stamp = Self.stamp.string(from: Date())

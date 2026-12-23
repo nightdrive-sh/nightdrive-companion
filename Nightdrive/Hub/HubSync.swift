@@ -98,8 +98,9 @@ actor HubSync {
     /// rule can, from the agreed version; else the rule keeps this side and the Hub's goes in place.
     private func settle(_ path: String, mine: Data, theirs: Data) throws -> (content: Data, copy: String?) {
         let m = man.entry(path)
-        if let base = bases.get(path, hash: m != nil ? m?.h : man.ancestor(path)),
-           let merged = rule.merge(path, base: base, mine: mine, theirs: theirs) {
+        let base = bases.get(path, hash: m != nil ? m?.h : man.ancestor(path))
+        if let merged = base.map({ rule.merge(path, base: $0, mine: mine, theirs: theirs) })
+            ?? rule.mergeWithoutBase(path, mine: mine, theirs: theirs) {
             if !report.merged.contains(path) { report.merged.append(path) }
             return (merged, nil)
         }
@@ -244,6 +245,11 @@ actor HubSync {
             return
         }
         var data = st.body
+        if rule.refuses(path, data) {
+            // Not agreed either: this device's next edit goes over it, merged with nothing of it
+            report.skipped[path] = "unreadable"
+            return
+        }
         if here != nil, !(m != nil && m?.h == here), way != .hubs, let mine = read(path) {
             // Both sides changed (or a fresh start found two different files): merged, or the Hub's in place and ours
             // kept. A merge differs from the Hub's, so the push sends it in this same sync.
@@ -309,6 +315,10 @@ actor HubSync {
             return []
         }
         guard var data = read(path), HubFolder.hash(data) == h else { return [] }   // changed since the scan
+        if rule.refuses(path, data) {
+            report.skipped[path] = "unreadable"     // sent once mended; the other devices keep theirs
+            return []
+        }
         var copies: [String] = []
         for _ in 0..<3 {
             do {
@@ -411,8 +421,8 @@ actor HubSync {
             } else if st.version == 0 {
                 man.drop(path)
                 bases.drop(path)
-            } else if rule.deletionWins(path) {
-                // Edited on another device since the pull, and this deletion wins: made again on the edit's version
+            } else if rule.deletionWins(path) || rule.refuses(path, st.body) {
+                // Edited on another device since the pull, and this deletion wins (or it isn't a file the app takes): made again on the edit's version
                 agreed(path, st.version, st.hash, st.body)
                 try await deleteOne(path)
             } else if let to = follow(path, m, edit: st.body, candidates: madeHere()) {
