@@ -48,13 +48,14 @@ struct PushKeychain: Sendable {
 }
 
 /// The notifications' state (PushStore) in the Keychain: the app's own group, after the first unlock, this device only,
-/// never synchronized (#4780)
+/// never synchronized (#4780). The places' state (LocationCenter) is kept the same way, under a service of its own.
 struct PushStateKeychain: PushStateVault {
     static let account = "state"
+    var service = PushKeychain.service
 
     private var item: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: PushKeychain.service,
+         kSecAttrService as String: service,
          kSecAttrAccount as String: Self.account]
     }
 

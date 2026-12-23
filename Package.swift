@@ -19,6 +19,9 @@ let package = Package(
         // The Desktop view's Mirror | Extend (Nightdrive #4396): the start's request and the pick kept
         .target(name: "DesktopStart", path: "Nightdrive/Desktop/Start"),
         .testTarget(name: "DesktopStartTests", dependencies: ["DesktopStart"], path: "Tests/DesktopStartTests"),
+        // The places this device comes to and leaves (Nightdrive #5791): the rules, the computers' side, the retries
+        .target(name: "PlaceWatch", path: "Nightdrive/Location/Rules"),
+        .testTarget(name: "PlaceWatchTests", dependencies: ["PlaceWatch"], path: "Tests/PlaceWatchTests"),
         // The shell's own rules (#4780): a computer's address and origin, where the page may go, the microphone's tap
         .target(name: "AppCore", path: "Nightdrive/Core"),
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore"], path: "Tests/AppCoreTests"),

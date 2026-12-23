@@ -3,7 +3,8 @@ import SwiftUI
 /// Nightdrive on an iPad or an iPhone: a thin native shell around Companion's page on the computer (Nightdrive's
 /// config/companion/web). The views stay on the web; the shell does what a web app can't: the microphone permission
 /// kept for good (MicrophonePermission), native dictation, several computers (Places), and the Hub's copy of Tasks
-/// for when no computer is on (HubService, Nightdrive #4061), and the computers' notifications (PushCenter, #4360).
+/// for when no computer is on (HubService, Nightdrive #4061), the computers' notifications (PushCenter, #4360),
+/// and the places it comes to and leaves (LocationCenter, #5791).
 @main
 struct NightdriveApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -12,6 +13,7 @@ struct NightdriveApp: App {
     @Environment(\.scenePhase) private var phase
     private let hub = HubService.shared
     private let push = PushCenter.shared
+    private let location = LocationCenter.shared
 
     init() {
         #if DEBUG
@@ -19,6 +21,7 @@ struct NightdriveApp: App {
         #endif
         HubService.registerBackground()
         PushCenter.shared.start()
+        LocationCenter.shared.start()
         // The demo's computer, answered from the app (#4996): for URLSession.shared; AppScheme's session lists it too
         URLProtocol.registerClass(DemoProtocol.self)
     }
@@ -42,6 +45,8 @@ struct NightdriveApp: App {
             .preferredColorScheme(.dark)
             .task {
                 push.computers = { [places] in places.computers }
+                location.computers = { [places] in places.computers }
+                Task { await location.refresh() }     // onChange(of: phase) doesn't fire for the start, as below
                 hub.setHub(places.hub)
                 // onChange(of: phase) doesn't fire for the phase the app starts in: the live sync would wait for the
                 // next time it comes to the front (a cold start with no sync, #3401)
@@ -59,10 +64,16 @@ struct NightdriveApp: App {
             case .background: hub.enteredBackground()
             default: break
             }
-            if now == .active { Task { await push.refreshAuthorization() } }
+            if now == .active {
+                Task { await push.refreshAuthorization() }
+                Task { await location.refresh() }
+            }
         }
-        // A computer added or removed: subscribed there, or its subscription dropped
-        .onChange(of: places.computers) { Task { await push.sync() } }
+        // A computer added or removed: subscribed there, or its subscription dropped; its places watched, or no more
+        .onChange(of: places.computers) {
+            Task { await push.sync() }
+            Task { await location.refresh() }
+        }
         // A tapped notification: its computer shown, over whatever was open (the page then opens the task or session)
         .onChange(of: push.opening) { _, now in
             guard let now else { return }

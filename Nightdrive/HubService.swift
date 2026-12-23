@@ -123,7 +123,10 @@ final class HubService {
         // Called on iOS's queue too, so not the main actor's either (@Sendable, as the launch handler above)
         task.expirationHandler = { @Sendable in Task { @MainActor in failed.run() } }
         Task {
+            // A crossing nobody took when it happened (LocationCenter) goes now too
+            async let places: Void = LocationCenter.shared.watcher.flush()
             let s = await engine.sync()
+            await places
             (s.reach == .reachable && s.problem == nil ? ok : failed).run()
         }
     }

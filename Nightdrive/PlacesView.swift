@@ -44,6 +44,7 @@ struct PlacesView: View {
                 }
                 HubSection(places: places, hub: hub)
                 NotificationsSection(push: push)
+                if LocationCenter.available { LocationSection(location: .shared) }
             }
             .font(.inter(TypeSize.text))
             .navigationTitle("Nightdrive")

@@ -35,6 +35,12 @@ import Foundation
         state.records.first { $0.address.id == id }?.machine
     }
 
+    /// This install's id, kept from now on: with notifications never turned on it would be a new one at each start
+    func keptDevice() -> String {
+        save()
+        return state.device
+    }
+
     /// Off: the next sync deletes every address and unsubscribes on every computer that answers.
     func setEnabled(_ on: Bool) {
         state.enabled = on

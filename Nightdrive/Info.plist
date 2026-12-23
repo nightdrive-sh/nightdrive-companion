@@ -28,6 +28,10 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Nightdrive uses the camera when you take a picture for a new task.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>With Always, Nightdrive notices when you come to your places or leave them, for reminders like "when I come home". Your computer hears only that you came or left.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Nightdrive uses your location to set a place where you are, and to notice when you come to your places or leave them. Your computer hears only that you came or left.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nightdrive listens while you hold Dictate or Answer, to turn your words into text for your computer, and records in Recorder, for your computer to transcribe.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
