@@ -74,6 +74,7 @@ final class PodcastLockScreen {
         if s.length > 0 { info[MPMediaItemPropertyPlaybackDuration] = s.length }
         if let cover, cover.id == s.id { info[MPMediaItemPropertyArtwork] = cover.art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = s.playing ? .playing : .paused     // a device sees it for itself, the simulator doesn't
         if cover?.id != s.id, !s.image.isEmpty { fetchCover(s) }
     }
 
@@ -89,5 +90,6 @@ final class PodcastLockScreen {
     func clear() {
         last = State()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
 }

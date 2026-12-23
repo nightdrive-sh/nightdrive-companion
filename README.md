@@ -13,8 +13,8 @@ Nightdrive's [Companion guide](https://github.com/nightdrive-sh/nightdrive/blob/
   `nightdrive companion on`). It shows the address, `https://<computer>.<tailnet>.ts.net:8443`.
 - An **iPad or iPhone** with iOS 26 or newer.
 - **Tailscale** on both, logged in as the same user. Only the computer's own Tailscale user gets in.
-- Optional: a [Nightdrive Hub](https://github.com/nightdrive-sh/nightdrive-hub), for Tasks, Notes, Inbox and Recorder
-  with the computer off.
+- Optional: a [Nightdrive Hub](https://github.com/nightdrive-sh/nightdrive-hub), for Tasks, Notes, Inbox, Recorder
+  and Podcasts with the computer off.
 
 ## What the app adds
 
@@ -29,6 +29,8 @@ is a thin native shell around it and does what a web page can't:
   With the computer's lid closed, the app can be the computer's microphone.
 - **Recorder.** Records in the background, locked too, and sends the recording to the computer (or the Hub) for
   transcription.
+- **Podcasts.** Plays on the device itself, locked and with the computer off, with the lock screen's controls and
+  episodes downloaded for offline. How far you are goes through the Hub, so the computer goes on from the same place.
 - **Notifications,** end-to-end encrypted: the relay can't read them (RFC 8291).
 - **Places,** off until you turn it on: iOS watches a circle around each of your places, and the app tells your computer
   only that you came or left, for reminders like "when I come home". Where you are is sent only when you set a place there.

@@ -32,7 +32,7 @@ run_uitests() {
   local log=$DATA/uitest.log ok=0
   xcodebuild -project Nightdrive.xcodeproj -scheme Nightdrive -destination "platform=iOS Simulator,id=$SIM" \
     -derivedDataPath build/uitest -only-testing:"NightdriveUITests/$1" test-without-building >"$log" 2>&1 || ok=1
-  grep -E "push-ui:|error:|Test Case .*(passed|failed|skipped)|\*\* TEST" "$log" || tail -20 "$log"
+  grep -E "[a-z]+-ui:|error:|Test Case .*(passed|failed|skipped)|\*\* TEST" "$log" || tail -20 "$log"
   grep -Eq "Test Case .*$1.* passed" "$log" || ok=1
   return $ok
 }

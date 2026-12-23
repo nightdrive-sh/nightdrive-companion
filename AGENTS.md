@@ -16,7 +16,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   Ask Claude while the computer is off, #4422), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `ScreenAwake` (the idle timer: the page's `awake`, Nightdrive #5731, and the microphone's), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe`, `DebugAwakeProbe`, `DebugRecorderProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
+  microphone), `ScreenAwake` (the idle timer: the page's `awake`, Nightdrive #5731, and the microphone's), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe`, `DebugAwakeProbe`, `DebugRecorderProbe`, `DebugPodcastsProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
   leaves: the sync, the Desktop's stop), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch),
   `PhoneRecorder` + `RecorderBridge` (the app's own recorder for the page's Recorder view, bridge 6, Nightdrive #5511: AAC, the audio background mode so it records locked; `RecordingFile`: recorded as ADTS, `.recording.aac`, so a recording the app didn't live to save still plays, made an m4a at Save or by the next launch's rescue, #5514), `RecorderAPI` (the page's `/api/recorder…` from the recordings made here, Hub or not) + `RecorderSender` (with no Hub, a recording posted to the computer's `/api/recorder/upload` and its transcript fetched back), `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
@@ -43,6 +43,16 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   a Tailscale address, loopback only for a computer on loopback), Foundation only, a package for its tests.
   RoyalVNCKit speaks VNC, Apple Diffie-Hellman and MS-Logon II only, not RSA-AES or VeNCrypt: the computer's wayvnc
   runs with relax_encryption and a user (the tailnet encrypts the link).
+- `Nightdrive/Podcasts/`: Podcasts' player and library on the phone (#5741, Nightdrive's protocol.md › Podcasts), with the
+  computer off too. The page's view asks `/api/podcasts…`, which `PodcastsAPI` answers here from the Hub's copy (Hub or
+  not; the demo's computer excepted), and plays through bridge 8, `window.nightdrive.podcasts` (`PodcastsBridge`).
+  `PodcastPlayer` (AVPlayer, the background; what CarPlay builds on), `PodcastLockScreen` (its title, cover and buttons),
+  `PodcastDownloads` (iOS's own background session, the files kept by this device), `PodcastCovers`, `PodcastNet` (which
+  addresses may be asked: public ones, a local one only for a feed the user added from that network), `PodcastSettings`
+  (this device's own). The library's rules are `Hub/Podcasts/`, the same as Nightdrive's `plugins/podcasts/lib`: change
+  both together. The phone never writes the Hub's `feeds/` or `fetcher.json`. The place is written as it plays and sent by
+  a sync of that collection alone (`HubEngine.sync(only:)`), locked too; one started on another device stops here, which
+  is told from the place's own last stamp.
 - `Nightdrive/Location/`: the places the device comes to and leaves (#5791, Nightdrive's protocol.md › Places), off until
   the switch on the computers' screen: `LocationCenter` (iOS's side: the permission, a region per circle, which starts the
   app in the background at a crossing; the one position asked is "Set to where I am now"'s), `LocationSection` (the
@@ -67,7 +77,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `Nightdrive.xcodeproj`: hand-written like Ferry's (`~/Projects/ferry/ios`), file-system-synchronized: a new file in
   `Nightdrive/` needs no edit, a new target does.
 - `PrivacyInfo.xcprivacy` (the app's, and NightdriveNotifications' own): the required-reason APIs a release uses
-  (UserDefaults CA92.1, file timestamps C617.1, #5623). A new one (boot time, disk space…) gets its entry there.
+  (UserDefaults CA92.1, file timestamps C617.1, #5623; disk space E174.1 for Podcasts' downloads, #5741). A new one (boot time…) gets its entry there.
   The app's also declares the push token the relay keeps (Device ID, not linked, no tracking, #5816), as App Store
   Connect's answers do: change both together.
 - Bundle ID `sh.nightdrive.app`, team 279G2UNHPN (Feature's, Ferry's), shown as *Nightdrive*.
@@ -129,6 +139,12 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   written (a killed paused one loses its last second or so, AVAudioRecorder's buffer).
 - `tools/mac.sh env NIGHTDRIVE_DOTFILES=DIR tools/awake-sim.sh`: what keeps the screen on (Nightdrive #5731): the
   browser's Wake Lock, the bridge's `awake` and Studio's Control in the demo, each with the app's idle timer.
+- `tools/mac.sh tools/podcasts-sim.sh`: #5741's done-when: an episode plays in the background with the computer off and
+  the computer goes on from the same place, one started there stops the phone's, and Up Next's downloads play with their
+  server gone (`tools/podcasts-feeds.py`: made-up podcasts). `PODCASTS_UI=1` before it runs the other part: the page's
+  view tapped, the screen locked and the lock screen's buttons pressed. mac.sh copies Nightdrive's Podcasts from beside
+  `$NIGHTDRIVE_COMPANION_WEB`. The simulator's lock screen shows the player only with `playbackState` set, and doesn't
+  draw its buttons' icons, though they press.
 - `tools/demo-snapshot.sh` (on Linux): records Companion's demo into `Nightdrive/Demo/companion-demo.json` from
   Nightdrive's `config/companion` (`$NIGHTDRIVE_COMPANION_WEB`), with a throwaway home. Run it again when the page has
   changed enough that the demo looks old; Nightdrive's `demosnap_test.py` walks the page from such a snapshot.

@@ -5,7 +5,10 @@
 # A test Hub on the Mac (nightdrive-hub), a "computer" with Nightdrive's Podcasts syncing with it (../nightdrive-computer,
 # which tools/mac.sh copies, or $NIGHTDRIVE_COMPUTER) and made-up podcasts (tools/podcasts-feeds.py), the player driven
 # by DebugPodcastsProbe. Runs on the Mac (from Linux: tools/mac.sh tools/podcasts-sim.sh), on a simulator made for the
-# run; about a minute and a half after the build. The sound comes out of the Mac: silence, but a real sound file.
+# run; about a minute after the build. With PODCASTS_UI=1 the second part instead (PodcastsUITests): the page's Podcasts
+# view as a person uses it (Companion's demo from $NIGHTDRIVE_COMPANION_WEB's copy, but the app's own library), and the
+# screen locked for 10 s with the lock screen's buttons pressed; pictures in build/podcasts-*.png. The sound comes out
+# of the Mac: silence, but a real sound file.
 # Exit 1 when a check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,12 +21,12 @@ for d in "$HUB_REPO/hub" "$COMPUTER/config/hub/lib" "$COMPUTER/plugins/podcasts/
   [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }
 done
 DATA=$(mktemp -d -t podcasts-sim)
-HUB_PID='' FEEDS_PID=''
+HUB_PID='' FEEDS_PID='' DEMO_PID=''
 # shellcheck source=tools/uitest-lib.sh
 . tools/uitest-lib.sh
 cleanup() {
   local pid
-  for pid in $HUB_PID $FEEDS_PID; do kill "$pid" 2>/dev/null || true; done
+  for pid in $HUB_PID $FEEDS_PID $DEMO_PID; do kill "$pid" 2>/dev/null || true; done
   drop_simulator
   rm -rf "$DATA"
 }
@@ -80,8 +83,12 @@ computer_has_place() {
 exec 3>&1
 
 echo "==> building for the simulator"
-xcodebuild -project Nightdrive.xcodeproj -scheme Nightdrive -configuration Debug \
-  -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build/sim build -quiet || { echo "the build failed" >&2; exit 1; }
+if [ -n "${PODCASTS_UI:-}" ]; then
+  build_uitests
+else
+  xcodebuild -project Nightdrive.xcodeproj -scheme Nightdrive -configuration Debug \
+    -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath build/sim build -quiet || { echo "the build failed" >&2; exit 1; }
+fi
 
 echo "==> a computer with a podcast on a test Hub"
 "$PYTHON" - "$DATA" <<'PY'
@@ -105,6 +112,30 @@ hub join "http://127.0.0.1:$PORT" --no-timer >/dev/null
 hub sync --quiet
 
 wait "$BOOT_PID" || true
+if [ -n "${PODCASTS_UI:-}" ]; then
+  echo "==> the page and the lock screen"
+  WEB_REPO=${NIGHTDRIVE_COMPANION_WEB:-$(cd .. && pwd)/nightdrive-companion-web}
+  WEB_PORT=18769      # the demo lets in only its own Host, 127.0.0.1:PORT
+  mkdir -p "$DATA/root/config" "$DATA/run"
+  cp -R "$WEB_REPO" "$DATA/root/config/companion"
+  for d in config/signals config/quickshell plugins fonts; do ln -s "$COMPUTER/$d" "$DATA/root/$d"; done
+  (cd "$DATA/root/config/companion/lib" && XDG_RUNTIME_DIR="$DATA/run" COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c \
+    "import server; server.serve($WEB_PORT, True)") >"$DATA/demo.log" 2>&1 &
+  DEMO_PID=$!
+  line "$DATA/demo.log" '.*' >/dev/null || true
+  export TEST_RUNNER_PODCASTS_COMPUTER="http://127.0.0.1:$WEB_PORT/" TEST_RUNNER_PODCASTS_HUB="http://127.0.0.1:$PORT" \
+    TEST_RUNNER_PODCASTS_DIR="$PWD/build"
+  run_uitests PodcastsUITests || fail=1
+  LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE" data)/Library/Caches/podprobe.log"
+  grep -E '^state back' "$LOG" | sed -n '1p;$p' | sed 's/^/      /' || true
+  locked=$(grep -c '^state back playing' "$LOG" || true)
+  if [ "$locked" -ge 9 ]; then echo "ok    it went on with the screen locked ($locked s)"; else echo "FAIL  it stopped with the screen locked"; fail=1; fi
+  [ $fail = 0 ] || { echo "      the app's lines:"; grep -v '^state' "$LOG" | tail -8; tail -4 "$LOG"; tail -4 "$DATA/feeds.log"; }
+  # Its buttons there: paused, 30 s on, played again
+  if grep -q '^state back paused' "$LOG" && [ "$(at)" -ge 45 ]; then echo "ok    the lock screen's buttons ($(at) s)"; else echo "FAIL  the lock screen's buttons"; fail=1; fi
+  echo "==> screenshots: build/podcasts-list.png build/podcasts-playing.png build/podcasts-now.png build/podcasts-locked.png"
+  exit $fail
+fi
 xcrun simctl install "$SIM" build/sim/Build/Products/Debug-iphonesimulator/Nightdrive.app
 LOG="$(xcrun simctl get_app_container "$SIM" "$BUNDLE" data)/Library/Caches/podprobe.log"
 
