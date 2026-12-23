@@ -89,6 +89,7 @@ struct CompanionWebView: UIViewRepresentable {
         #if DEBUG
         DebugProbe.install(in: config)
         DebugStartProbe.install(in: config)
+        DebugAwakeProbe.install(in: config)
         #endif
 
         let web = WKWebView(frame: .zero, configuration: config)
