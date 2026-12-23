@@ -160,8 +160,17 @@ check "a downloaded one plays" now_says '^state front playing "The short one"'
 xcrun simctl launch "$SIM" com.apple.Preferences >/dev/null
 check "the next one plays by itself, in the background" now_says '^state back playing "The [a-z]* one" at=[0-9]* length=600 '
 check "what was heard has gone from the phone" now_says 'have=[01] '
-heard() { hub sync --quiet && podcasts view --json | grep -q '"title": *"The short one"[^}]*"played": *true\|"played": *true[^}]*"title": *"The short one"' ||
-  grep -lq '"played": *true' "$DATA"/computer/data/nightdrive/podcasts/places/*/*.json; }
+# The computer's own files say that episode is heard, whichever others are
+heard() {
+  hub sync --quiet || return 1
+  "$PYTHON" - "$DATA/computer/data/nightdrive/podcasts" <<'PY'
+import json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+ids = [f.stem + "/" + e["id"] for f in root.glob("feeds/*.json") for e in json.loads(f.read_text())["episodes"] if e["title"] == "The short one"]
+places = [json.loads(p.read_text()) for p in root.glob("places/*/*.json")]
+sys.exit(not any(p["played"] and p["id"] == i for p in places for i in ids))
+PY
+}
 check "it is heard on the computer too" heard
 
 echo "==> the last lines:"; tail -3 "$LOG" | sed 's/^/      /'
