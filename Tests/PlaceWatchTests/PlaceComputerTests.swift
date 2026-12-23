@@ -46,7 +46,7 @@ final class PlaceComputerTests: XCTestCase {
     }
 
     func testTheList() async {
-        StubPlaces.answer = (200, #"{"host": "laptop-0a1b2c3d", "hub": null, "places": [{"place": "home", "centre": {"lat": 60.1, "lon": 24.9, "radius": 150}}, {"place": "work", "centre": null}]}"#)
+        StubPlaces.answer = (200, #"{"host": "laptop-0a1b2c3d", "hub": null, "key": "k1", "places": [{"place": "home", "centre": {"lat": 60.1, "lon": 24.9, "radius": 150}}, {"place": "work", "centre": null}]}"#)
         let got = await computer.places(laptop)
         XCTAssertEqual(got, answer(["home": home, "work": nil], hub: nil))
         XCTAssertEqual(StubPlaces.asked?.path, "/api/places")

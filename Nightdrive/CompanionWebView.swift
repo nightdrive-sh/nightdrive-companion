@@ -86,6 +86,9 @@ struct CompanionWebView: UIViewRepresentable {
         context.coordinator.speech.install(in: config)
         // The app's recorder for the Recorder view (bridge 6, #5511)
         context.coordinator.recorder.install(in: config)
+        // The app has iOS's leave for the location for its places (Nightdrive #5791); the page has no use for it
+        config.userContentController.addUserScript(
+            WKUserScript(source: NoGeolocation.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         #if DEBUG
         DebugProbe.install(in: config)
         DebugStartProbe.install(in: config)

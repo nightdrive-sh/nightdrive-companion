@@ -41,7 +41,7 @@ struct LocationSection: View {
         case .always: "iOS lets Nightdrive see your location only while it is open. Choose Always, so it notices when you come home."
         case .precise: "Turn on Precise Location too: without it iOS can't tell when you reach a place."
         case nil: "For reminders like “when I come home”. iOS watches a circle around each place, and your computer "
-            + "hears only that you came or left, never where you are."
+            + "(or your own Hub, while it is off) hears only that you came or left, never where you are."
         }
     }
 }

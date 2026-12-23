@@ -52,8 +52,8 @@ final class PlaceWatcherTests: XCTestCase {
     func watcher(pauses: [Duration] = []) -> PlaceWatcher {
         let box = box
         return PlaceWatcher(computer: computer, name: "iPhone", load: { box.disk }, store: { box.disk = $0 },
-                            hub: { id, host, device, c in
-                                box.left("\(id) \(host) \(device) " + c.sorted { $0.key < $1.key }
+                            hub: { to, device, c in
+                                box.left("\(to.id) \(to.host) \(to.key) \(device) " + c.sorted { $0.key < $1.key }
                                     .map { "\($0.key):\($0.value.event.rawValue)@\($0.value.made)" }.joined(separator: ","))
                                 return box.hubTakes
                             },
@@ -90,8 +90,31 @@ final class PlaceWatcherTests: XCTestCase {
         box.hubTakes = true
         _ = w.saw(home.id, inside: false)
         await w.flush()
-        XCTAssertEqual(box.hub, ["hub-1 laptop-0a1b2c3d d1 home:leave@1000"])
+        XCTAssertEqual(box.hub, ["hub-1 laptop-0a1b2c3d k1 d1 home:leave@1000"])
         XCTAssertEqual(w.state.waiting, [])
+    }
+
+    /// A computer that gave no key to sign with (an older Nightdrive) would throw it away: it waits for the computer
+    func testNothingUnsignedOnTheHub() async {
+        let w = await atHome()
+        computer.answer = PlaceWatchTests.answer(["home": home], key: nil)
+        await w.fetch([laptop])
+        computer.replies = [.noAnswer]
+        box.hubTakes = true
+        _ = w.saw(home.id, inside: false)
+        await w.flush()
+        XCTAssertEqual(box.hub, [])
+        XCTAssertEqual(w.state.waiting.count, 1)
+    }
+
+    /// Taken out of the app while its answer was on the way
+    func testARemovedComputersAnswerIsDropped() async {
+        let w = await atHome()
+        w.keep([desktop])
+        await w.fetch([laptop])
+        XCTAssertEqual(w.state.circles, [])
+        await w.fetch([desktop])
+        XCTAssertEqual(w.state.circles, [home])
     }
 
     /// Neither answers: kept over the app's end, and sent the next time

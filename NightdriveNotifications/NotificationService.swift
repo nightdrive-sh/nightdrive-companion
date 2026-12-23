@@ -18,6 +18,8 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             return handler(request.content)
         }
+        // Only what this opens may say what a tap does: a `notice` that came with the push as it is, unencrypted, goes
+        content.userInfo["notice"] = nil
         self.content = content
         guard let keys = PushKeychain().load() else {
             Self.log.error("push: no keys in the shared keychain: the fallback shown")

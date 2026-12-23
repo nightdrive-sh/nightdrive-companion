@@ -5,9 +5,10 @@ import Observation
 /// against the computers and the Hub, the state kept on disk after each step, as iOS may end the app at any point.
 /// LocationCenter brings it iOS's word on the circles.
 @MainActor @Observable final class PlaceWatcher {
-    /// Leaves crossings on a Hub: (the Hub's id, the computer's name there, this device, each place's crossing) →
-    /// whether that Hub took them
-    typealias HubSend = @Sendable (String, String, String, [String: PlaceCrossing]) async -> Bool
+    /// Whose Hub a crossing is left on, and how: the Hub's id, the computer's name there and the key it is signed with
+    struct HubMailbox: Equatable, Sendable { let id, host, key: String }
+    /// Leaves this device's crossings there, by place → whether that Hub took them
+    typealias HubSend = @Sendable (_ to: HubMailbox, _ device: String, [String: PlaceCrossing]) async -> Bool
 
     private(set) var state = PlaceWatchState()
     /// A computer said a place is gone and gave its list again: the regions are to follow (LocationCenter)
@@ -28,6 +29,8 @@ import Observation
     private var telling: Task<Void, Never>?
     private var tellAgain = false
     private var stale: Set<URL> = []
+    /// The app's computers as last said; nil before that (started in the background), when the state's are all there are
+    private var kept: Set<URL>?
 
     init(computer: any PlaceComputer, name: String, load: @escaping () -> Data?, store: @escaping (Data) -> Void,
          hub: @escaping HubSend, now: @escaping () -> Date = Date.init, pauses: [Duration] = [.seconds(4), .seconds(8)]) {
@@ -78,13 +81,16 @@ import Observation
         await withTaskGroup(of: (URL, PlacesAnswer?).self) { group in
             for m in machines { group.addTask { [computer] in (m, await computer.places(m)) } }
             for await (m, answer) in group {
-                // Turned off meanwhile: nothing more is kept
-                if let answer, state.enabled { change { $0.answered(m, answer) } }
+                // Turned off, or the computer taken out of the app, while it answered: nothing more is kept
+                if let answer, state.enabled, kept?.contains(m) ?? true { change { $0.answered(m, answer) } }
             }
         }
     }
 
-    func keep(_ machines: [URL]) { change { $0.keep(machines) } }
+    func keep(_ machines: [URL]) {
+        kept = Set(machines)
+        change { $0.keep(machines) }
+    }
 
     /// iOS's word on a circle (PlaceWatchState.saw)
     func saw(_ circle: String, inside: Bool) -> PlaceWatchState.Look {
@@ -154,11 +160,12 @@ import Observation
     }
 
     private func leaveOnHub(_ machine: URL) async {
-        guard let answer = state.answer(of: machine), let id = answer.hub, !answer.host.isEmpty else { return }
+        // Unsigned, the computer would throw it away: it waits here for the computer instead
+        guard let answer = state.answer(of: machine), let id = answer.hub, !answer.host.isEmpty, let key = answer.key else { return }
         let all = state.waiting.filter { $0.machine == machine }
         guard !all.isEmpty else { return }
         let crossings = Dictionary(all.map { ($0.place, $0.crossing) }, uniquingKeysWith: { $1 })
-        if await hub(id, answer.host, state.device, crossings) { done(all) }
+        if await hub(HubMailbox(id: id, host: answer.host, key: key), state.device, crossings) { done(all) }
     }
 
     /// Taken away, unless a newer crossing of the same place has come in its stead meanwhile

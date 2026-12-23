@@ -153,7 +153,7 @@ import UIKit
     }
 
     /// The crossings to the Hub the computer named, when this device's Hub is that one
-    private static let leave: PlaceWatcher.HubSend = { id, host, device, crossings in
+    private static let leave: PlaceWatcher.HubSend = { to, device, crossings in
         guard let url = await Places.savedHub else { return false }
         let session = HubClient.makeSession()
         defer { session.finishTasksAndInvalidate() }
@@ -161,7 +161,8 @@ import UIKit
             .init(event: $0.event.rawValue, made: $0.made, left: $0.left)
         })
         do {
-            try await file.send(to: HubClient(base: url, server: id, session: session, timeout: PlacesOnHub.timeout), host: host)
+            try await file.send(to: HubClient(base: url, server: to.id, session: session, timeout: PlacesOnHub.timeout),
+                                host: to.host, key: to.key)
             log.info("places: left on the Hub")
             return true
         } catch {

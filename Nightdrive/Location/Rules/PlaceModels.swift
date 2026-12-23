@@ -11,8 +11,9 @@ struct PlaceCircle: Codable, Hashable, Sendable {
     /// that moved is another one, of which nothing is known yet
     var id: String { String(format: "%.6f,%.6f,%.0f", lat, lon, radius) }
 
-    /// Something iOS can watch: a computer's answer is not taken on trust
-    var isValid: Bool { (-90...90).contains(lat) && (-180...180).contains(lon) && (1...100_000).contains(radius) }
+    /// A computer's answer is not taken on trust: a circle is watched only in the sizes Nightdrive itself allows
+    /// (places.py), so none is so small or large that a crossing tells more than coming to a place and leaving it
+    var isValid: Bool { (-90...90).contains(lat) && (-180...180).contains(lon) && (50...5000).contains(radius) }
 }
 
 struct WatchedPlace: Codable, Equatable, Sendable {
@@ -28,6 +29,9 @@ struct PlacesAnswer: Codable, Equatable, Sendable {
     /// The id of the computer's Hub; nil without one
     var hub: String?
     var places: [WatchedPlace]
+    /// What a crossing left on the Hub is signed with (PlacesOnHub); nil from a computer that doesn't give one, for
+    /// which nothing is left there
+    var key: String?
 
     /// A Nightdrive before #5790: nothing to watch
     static let none = PlacesAnswer(host: "", hub: nil, places: [])

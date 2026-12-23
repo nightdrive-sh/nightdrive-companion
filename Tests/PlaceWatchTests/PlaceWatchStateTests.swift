@@ -8,8 +8,8 @@ let desktop = URL(string: "https://desktop.tailnet.ts.net:8443/")!
 let home = PlaceCircle(lat: 60.1, lon: 24.9, radius: 150)
 let work = PlaceCircle(lat: 60.2, lon: 24.8, radius: 200)
 
-func answer(_ places: [String: PlaceCircle?], host: String = "laptop-0a1b2c3d", hub: String? = "hub-1") -> PlacesAnswer {
-    PlacesAnswer(host: host, hub: hub, places: places.sorted { $0.key < $1.key }.map { WatchedPlace(place: $0.key, centre: $0.value) })
+func answer(_ places: [String: PlaceCircle?], host: String = "laptop-0a1b2c3d", hub: String? = "hub-1", key: String? = "k1") -> PlacesAnswer {
+    PlacesAnswer(host: host, hub: hub, places: places.sorted { $0.key < $1.key }.map { WatchedPlace(place: $0.key, centre: $0.value) }, key: key)
 }
 
 /// The rules of the places this device comes to and leaves (Nightdrive #5791)
@@ -28,6 +28,13 @@ final class PlaceWatchStateTests: XCTestCase {
         XCTAssertEqual(s.saw(home.id, inside: true, at: 101), .same)
         XCTAssertEqual(s.list(for: laptop), [PlaceHere(place: "home", here: true)])
         XCTAssertEqual(s.waiting, [])
+    }
+
+    /// Only the sizes Nightdrive allows: a circle of a few metres would tell where in the house the device is
+    func testACirclesSize() {
+        for (radius, ok) in [(49.0, false), (50, true), (5000, true), (5001, false), (.nan, false), (.infinity, false)] {
+            XCTAssertEqual(PlaceCircle(lat: 60, lon: 25, radius: radius).isValid, ok, "\(radius)")
+        }
     }
 
     func testHomeAwayHome() {
