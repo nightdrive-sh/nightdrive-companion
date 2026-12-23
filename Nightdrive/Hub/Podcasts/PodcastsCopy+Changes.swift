@@ -107,7 +107,8 @@ extension PodcastsCopy {
         }
         try await setQueue(Array(items.prefix(PodcastsMerge.queueMax)), c)
         if PodcastsMerge.bool(place(ep)["played"]) == true { try await setPlace(ep, 0, c) }
-        if was.map(PodcastsMerge.id) != ep { try await setNow(snap, c) }
+        // Also when it was this one already: another device may have started another since, which a sync is yet to bring
+        try await setNow(snap, c)
         return snap
     }
 }

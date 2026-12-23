@@ -11,7 +11,7 @@ enum PodcastsAPI {
                                    device: HubService.shared.engine.folder.device)
     static let change = PodcastsCopy.Change(
         write: { path, data, was in
-            try await HubService.shared.engine.write(PodcastsRule.collection, path, data, base: was)
+            try await HubService.shared.engine.write(PodcastsRule.collection, path, data, base: was, new: was == nil)
         },
         remove: { path in await HubService.shared.engine.remove(PodcastsRule.collection, path) })
     /// The page hears that the lists changed
@@ -20,6 +20,8 @@ enum PodcastsAPI {
     private static let every: TimeInterval = 3600       // a feed this device fetches itself is fetched again after this
     private static let together = 4
     private static var fetching = false
+    private static let retry: TimeInterval = 300        // … and one that didn't answer at all, after this
+    private static var next: [String: Date] = [:]       // {podcast: not before this}, those that failed: the page asks often
     private static var errors: [String: String] = [:]   // {podcast: why its feed failed}, as this device fetched it
 
     /// At the app's start: the downloads taken in, the network watched
@@ -35,6 +37,21 @@ enum PodcastsAPI {
         PodcastDownloads.shared.follow()
         changed()
     }
+
+    /// Before a place is gone on from with the app in the background, or just opened: another device may have played it
+    /// further, and the place written here at the start, the later of the two, would take that away everywhere. A Hub
+    /// that doesn't answer in `patience` isn't waited for: then what is here is all there is
+    static func fresh() async {
+        let engine = HubService.shared.engine
+        guard HubService.shared.hubURL != nil, PodcastNet.reach != .none, await !engine.upToDate else { return }
+        await withCheckedContinuation { (go: CheckedContinuation<Void, Never>) in
+            let once = Once()
+            once.action = { go.resume() }
+            Task { await engine.sync(only: PodcastsRule.collection); once.run() }
+            Task { try? await Task.sleep(for: patience); once.run() }
+        }
+    }
+    private static let patience: Duration = .seconds(2)
 
     static func handles(path: String) -> Bool { path == "/api/podcasts" || path.hasPrefix("/api/podcasts/") }
 
@@ -135,8 +152,11 @@ enum PodcastsAPI {
             if doc["image"] as? String == "", let image = found?["image"] { doc["image"] = image }
             try copy.keepLook(doc)
             return doc["id"] as? String ?? ""
-        } catch where PodcastsMerge.isID(ref) && copy.feed(ref) != nil {
-            return ref          // no network: as it was when last looked at
+        } catch {
+            // No network, or a feed that is gone: as it was when last looked at (Undo of Unsubscribe gives its address)
+            let pid = PodcastsMerge.isID(ref) ? ref : PodcastAddress.id(PodcastAddress.feed(address))
+            guard copy.feed(pid) != nil else { throw error }
+            return pid
         }
     }
 
@@ -153,7 +173,7 @@ enum PodcastsAPI {
     /// The subscriptions' feeds, where no Hub fetches them: those fetched over an hour ago, or all of them (`now`)
     static func refresh(now: Bool = false) async {
         guard !fetching, !(HubService.shared.hubURL != nil && copy.hubFetches()), PodcastNet.reach != .none else { return }
-        let due = copy.ids("subs").filter { now || copy.lookAge($0) ?? .infinity > every }
+        let due = copy.ids("subs").filter { now || copy.lookAge($0) ?? .infinity > every && next[$0] ?? .distantPast < Date() }
         guard !due.isEmpty else { return }
         fetching = true
         changed()
@@ -173,8 +193,11 @@ enum PodcastsAPI {
         do {
             try copy.keepLook(try await fetch(copy.address(pid)))
             errors[pid] = nil
+            next[pid] = nil
         } catch {
-            if (error as? PodcastNet.Problem)?.offline != true { errors[pid] = error.localizedDescription }
+            let offline = (error as? PodcastNet.Problem)?.offline == true
+            next[pid] = Date().addingTimeInterval(offline ? retry : every)
+            if !offline { errors[pid] = error.localizedDescription }
         }
     }
 
@@ -193,10 +216,12 @@ enum PodcastsAPI {
         case "unqueue": try await copy.queueRemove(ep, change)
         case "move": try await copy.queueMove(ep, to: at ?? 1, change)
         case "played":
-            if PodcastPlayer.shared.id == ep { PodcastPlayer.shared.pause() }
+            if PodcastPlayer.shared.id == ep { await PodcastPlayer.shared.leave() }
             try await copy.setPlayed(ep, true, change)
-        case "unplayed": try await copy.setPlayed(ep, false, change)
-        case "place": try await copy.setPlace(ep, PodcastsMerge.number(f["to"]) ?? 0, change)
+        case "unplayed": if await !PodcastPlayer.shared.put(ep, at: 0) { try await copy.setPlayed(ep, false, change) }
+        case "place":
+            let to = PodcastsMerge.number(f["to"]) ?? 0
+            if await !PodcastPlayer.shared.put(ep, at: to) { try await copy.setPlace(ep, to, change) }
         case "download": PodcastDownloads.shared.add(ep)
         case "undownload": PodcastDownloads.shared.drop(ep)
         case "settings":

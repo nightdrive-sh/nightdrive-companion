@@ -39,11 +39,12 @@ final class PodcastPlayer: NSObject {
     private var stamp = 0                       // `at` of the last place written here: a later one is another device's
     private var own = false                     // the place here is newer than the saved one
     private var generation = 0                  // a start or a stop later than the one that waited
-    private var held = false                    // dictation has the sound for a moment
+    private var held = false                    // dictation has the sound for a moment, whether one plays or not
     private var interrupted = false             // a call paused it: iOS says when to go on
     private var watchers: [NSKeyValueObservation] = []
     private var itemWatcher: NSKeyValueObservation?
     private var seekSave: Task<Void, Never>?
+    private var writes: Task<Void, Never>?      // the last save on its way to the copy: they go in one after another
 
     private var copy: PodcastsCopy { PodcastsAPI.copy }
     var id: String { episode.map(PodcastsMerge.id) ?? "" }
@@ -106,11 +107,22 @@ final class PodcastPlayer: NSObject {
     /// ep plays: from its place on, or from the start when that is at its very end
     func play(_ ep: String) {
         if ep == id, playing { return }
+        start { ep }
+    }
+
+    /// which: asked once the copy is fresh
+    private func start(_ which: @escaping () -> String?) {
         if playing { halt(); save() }
         interrupted = false
         generation += 1
-        let mine = generation
+        let mine = generation, awake = BackgroundTime.begin("Podcast's start")
         Task {
+            defer { awake() }
+            await PodcastsAPI.fresh()
+            guard mine == generation else { return }
+            guard let ep = which() else { return trouble("There is nothing to go on with") }
+            PodcastDownloads.shared.spared = ep
+            defer { PodcastDownloads.shared.spared = "" }
             do {
                 let snap = try await copy.start(ep, PodcastsAPI.change)
                 guard mine == generation else { return }
@@ -125,8 +137,7 @@ final class PodcastPlayer: NSObject {
     /// Goes on with what played last, here or elsewhere
     func resume() {
         guard !playing else { return }
-        guard let now = copy.now else { return trouble("There is nothing to go on with") }
-        play(PodcastsMerge.id(now))
+        start { self.copy.now.map(PodcastsMerge.id) }
     }
 
     func toggle() { if playing { pause() } else { resume() } }
@@ -138,17 +149,34 @@ final class PodcastPlayer: NSObject {
         save(last: true)
     }
 
+    /// It stops and leaves the place to the caller, who writes one of its own over it: every save on its way is in first,
+    /// as the later of two writes is the one that holds
+    func leave() async {
+        interrupted = false
+        seekSave?.cancel()
+        if playing { halt() }
+        own = false
+        target = nil
+        await writes?.value
+    }
+
+    /// ep's place put elsewhere from the page's menu: true when it plays, as the sound then goes there and is saved from
+    /// here; else the place is the caller's to write
+    func put(_ ep: String, at to: Double) async -> Bool {
+        guard ep == id else { return false }
+        if playing { seek(to: to); return true }
+        await leave()
+        return false
+    }
+
     func seek(to t: Double) {
         guard !id.isEmpty || resumeEpisode() else { return }
         let to = max(0, duration > 0 ? min(duration - 1, t) : t)
         if !own, !playing { target = to }       // paused: the player may hold an older place, or no sound at all yet
         own = true
-        if target != nil || player.currentItem == nil || loading {
-            target = to
-        } else {
-            target = to
-            move(to)
-        }
+        let waits = target != nil || player.currentItem == nil || loading     // moved there once it can be
+        target = to
+        if !waits { move(to) }
         show()
         // A few skips in a row are one save
         seekSave?.cancel()
@@ -160,7 +188,12 @@ final class PodcastPlayer: NSObject {
 
     func skip(by seconds: Double) {
         guard !id.isEmpty || resumeEpisode() else { return }
-        seek(to: position + seconds)
+        if playing || own { return seek(to: position + seconds) }
+        // Paused, on from the place as it is now: another device may have played it since
+        Task {
+            await PodcastsAPI.fresh()
+            seek(to: position + seconds)
+        }
     }
 
     /// What played last, taken as this player's without a sound: its place can be moved while it is paused
@@ -173,13 +206,10 @@ final class PodcastPlayer: NSObject {
 
     /// Dictation takes the sound for a moment, and gives it back
     func hold(_ on: Bool) {
-        if on, playing {
-            held = true
-            player.pause()
-        } else if !on, held {
-            held = false
-            if playing { sound(true) }
-        }
+        guard on != held else { return }
+        held = on
+        guard playing else { return }
+        if on { player.pause() } else { sound(true) }
     }
 
     // MARK: The sound
@@ -188,6 +218,7 @@ final class PodcastPlayer: NSObject {
     private func sound(_ on: Bool) -> Bool {
         let session = AVAudioSession.sharedInstance()
         do {
+            if on, held { return true }         // once dictation ends (hold)
             if on {
                 try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
                 try session.setActive(true)
@@ -210,6 +241,7 @@ final class PodcastPlayer: NSObject {
         if !same {
             player.replaceCurrentItem(with: nil)
             length = 0
+            stamp = 0
         }
         episode = snap
         let from = own && ep == id && target != nil ? target! : PodcastsMerge.number(copy.place(ep)["place"]) ?? 0
@@ -257,7 +289,8 @@ final class PodcastPlayer: NSObject {
         let time = CMTime(seconds: to, preferredTimescale: 600)
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] done in
             Task { @MainActor in
-                guard let self, done, self.target == to else { return }
+                guard let self, done, let target = self.target else { return }
+                if target != to { return self.move(target) }        // skipped again meanwhile
                 self.target = nil
                 self.show()
             }
@@ -291,7 +324,6 @@ final class PodcastPlayer: NSObject {
         generation += 1
         playing = false
         loading = false
-        held = false
         sound(false)
         show()
     }
@@ -322,11 +354,14 @@ final class PodcastPlayer: NSObject {
         target = nil
         Task {
             defer { awake() }
+            await writes?.value         // a save just before the end isn't to come after it
             try? await copy.setPlayed(ep, true, PodcastsAPI.change)
             guard mine == generation else { return }
             player.replaceCurrentItem(with: nil)
             // Offline, one that isn't downloaded is passed by and stays in Up Next
             let next = copy.queue.map(PodcastsMerge.id).first { PodcastNet.reach != .none || PodcastDownloads.shared.file($0) != nil }
+            PodcastDownloads.shared.spared = next ?? ""
+            defer { PodcastDownloads.shared.spared = "" }
             if let next, let snap = try? await copy.start(next, PodcastsAPI.change), mine == generation {
                 await begin(snap)
             } else {
@@ -351,8 +386,9 @@ final class PodcastPlayer: NSObject {
         let ep = id, at = here, secs = length
         let awake = last ? BackgroundTime.begin("Podcast's place") : {}
         saving += 1
-        Task {
-            defer { awake() }
+        let before = writes
+        let mine = Task {
+            await before?.value
             let stamp = try? await copy.setPlace(ep, at, secs: secs, PodcastsAPI.change)
             saving -= 1
             guard let stamp else { return }
@@ -361,6 +397,11 @@ final class PodcastPlayer: NSObject {
                 // Paused, the saved place is the one: another device may go on from it
                 if !playing, abs(here - at) < 0.05 { own = false; target = nil }
             }
+        }
+        writes = mine
+        Task {
+            defer { awake() }
+            await mine.value
             await sync(last: last)
         }
     }

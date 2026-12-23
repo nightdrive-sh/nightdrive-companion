@@ -153,13 +153,26 @@ hub sync --quiet
 check "the phone stopped, and says where it plays" says 'trouble It plays on desk'
 podcasts queue --json >"$DATA/queue.json"
 
+echo "==> the computer plays further with the app closed: the phone goes on from there, not from its own old place"
+xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
+other=$(podcasts now --json | grep -o '"id": *"[0-9a-f]*/[0-9a-f]*"' | head -1 | cut -d'"' -f4)
+podcasts place "$other" 6:40 >/dev/null
+hub sync --quiet
+launch 'resume'
+check "it goes on from the computer's place" now_says '^state front playing "The other one" at=4[0-9][0-9] '
+stands() {
+  hub sync --quiet && "$PYTHON" -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["place"] < 400)' \
+    "$DATA/computer/data/nightdrive/podcasts/places/$other.json"
+}
+check "the computer's place stands" stands
+
 echo "==> no server: Up Next plays from the phone's own files, one after another"
 kill "$FEEDS_PID"; wait "$FEEDS_PID" 2>/dev/null || true; FEEDS_PID=''
 launch 'known:The short one|play:The short one'
 check "a downloaded one plays" now_says '^state front playing "The short one"'
 xcrun simctl launch "$SIM" com.apple.Preferences >/dev/null
 check "the next one plays by itself, in the background" now_says '^state back playing "The [a-z]* one" at=[0-9]* length=600 '
-check "what was heard has gone from the phone" now_says 'have=[01] '
+check "what was heard has gone from the phone" now_says 'queue=\["The long one"\] have=2 '
 # The computer's own files say that episode is heard, whichever others are
 heard() {
   hub sync --quiet || return 1

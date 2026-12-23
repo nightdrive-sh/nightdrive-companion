@@ -67,7 +67,7 @@ actor HubEngine {
         status = HubStatus(reach: url == nil ? .noHub : .unknown, pending: status.pending)
         status.syncing = running != nil
         publish(status)
-        changedHere()
+        changedHere(rules.map(\.name))
     }
 
     // MARK: The copy
@@ -80,8 +80,9 @@ actor HubEngine {
     /// from it, when it was read first (a task edited). Should a sync have brought another device's version since, the
     /// change is merged into that by the collection's rule, as the sync merges, or refused (409 changed) when it can't
     /// be: written over it, the other device's change would be lost, as the sync takes the copy for this device's
-    /// edit of what it just agreed on (#4780).
-    func write(_ collection: String, _ path: String, _ data: Data, base: Data? = nil) throws {
+    /// edit of what it just agreed on (#4780). `new`: there was no file as the change was made, so one there now came
+    /// from a sync meanwhile and is merged with, as on a first sync (#5741).
+    func write(_ collection: String, _ path: String, _ data: Data, base: Data? = nil, new: Bool = false) throws {
         guard HubNames.isPath(path),
               let rule = rules.first(where: { $0.name == collection && $0.accept(path) }) else {
             throw HubProblem.hub(status: 400, code: "bad_name", message: "Not a name the Hub takes: \(path)")
@@ -96,9 +97,11 @@ actor HubEngine {
                                      message: "It changed elsewhere meanwhile and couldn't be merged: try again.")
             }
             data = merged
+        } else if new, base == nil, let now = HubFolder.read(url), let merged = rule.mergeWithoutBase(path, mine: data, theirs: now) {
+            data = merged
         }
         try HubFolder.write(url, data)
-        changedHere()
+        changedHere([collection])
     }
 
     /// Removes a file of the copy: a deletion, sent as one (a file missing on the Hub never deletes, but one this
@@ -106,14 +109,16 @@ actor HubEngine {
     func remove(_ collection: String, _ path: String) {
         HubFolder.remove(folder.file(collection, path))
         HubFolder.tidy(folder.files(collection), path)
-        changedHere()
+        changedHere([collection])
     }
 
     /// A change written (or another Hub): the sync is woken at once, and the count of what waits follows once it is
     /// made, off the actor. Counted here it held every write (a new task's Add on the page) behind a scan of every collection
-    /// (Nightdrive #5387); several writes in a row are counted once more after the one under way.
-    private func changedHere() {
+    /// (Nightdrive #5387); several writes in a row are counted once more after the one under way. Only the collections
+    /// changed are counted: a podcast's place is written each half minute behind a locked screen (#5741).
+    private func changedHere(_ names: [String]) {
         kick()
+        toCount.formUnion(names)
         if recounting {
             recountAgain = true
             return
@@ -124,11 +129,14 @@ actor HubEngine {
 
     private var recounting = false
     private var recountAgain = false
+    private var toCount: Set<String> = []
 
     private func recount() async {
         repeat {
             recountAgain = false
-            if let n = await countPending() {
+            let names = toCount
+            toCount = []
+            if let n = await countPending(names) {
                 status.pending = n
                 publish(status)
             }
@@ -141,18 +149,22 @@ actor HubEngine {
     }
 
     private var counts = 0          // counts started, so one that ends after a later one is dropped
-    private var countShown = 0      // the count whose answer the status has
+    private var waiting: [String: (count: Int, of: Int)] = [:]      // {collection: what waits there, by which count}
 
-    /// pendingCount off the actor, so a write meanwhile doesn't wait for its scan; nil when a count started after it
-    /// has answered already (it would put an older number back)
-    private func countPending() async -> Int? {
+    /// What waits, with these collections counted again (nil: all) off the actor, so a write meanwhile doesn't wait for
+    /// the scan; nil when counts started after it have answered already for each (it would put an older number back)
+    private func countPending(_ names: Set<String>? = nil) async -> Int? {
         counts += 1
-        let mine = counts
-        let folder = folder, rules = rules
-        let n = await Task.detached { rules.reduce(0) { $0 + HubSync.pending($1, in: folder) } }.value
-        guard mine > countShown else { return nil }
-        countShown = mine
-        return n
+        let mine = counts, folder = folder
+        // One never counted is counted now, whichever were asked for: the number is of them all
+        let asked = rules.filter { names?.contains($0.name) ?? true || waiting[$0.name] == nil }
+        let found = await Task.detached { asked.map { ($0.name, HubSync.pending($0, in: folder)) } }.value
+        var newer = false
+        for (name, n) in found where mine > waiting[name]?.of ?? 0 {
+            waiting[name] = (n, mine)
+            newer = true
+        }
+        return newer ? waiting.values.reduce(0) { $0 + $1.count } : nil
     }
 
     // MARK: Syncing
@@ -247,7 +259,7 @@ actor HubEngine {
         status.done = done
         status.total = total
         publish(status)         // the sync's end said at once, the count of what still waits after it
-        if let n = await countPending() {
+        if let n = await countPending(scope.map { [$0] }) {
             status.pending = n
             publish(status)
         }
@@ -338,6 +350,9 @@ actor HubEngine {
             due = news || kicked || status.reach != .reachable || status.problem != nil
         }
     }
+
+    /// The copy is as the Hub has it: the live loop listens, so another device's change would be here already
+    var upToDate: Bool { idle != nil && status.reach == .reachable && status.problem == nil }
 
     private var kicked = false
 

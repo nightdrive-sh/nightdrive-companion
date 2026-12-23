@@ -18,9 +18,28 @@ enum PodcastNet {
 
     /// Refuses a redirect to where the first address couldn't have gone, and takes one to http by https (iOS would
     /// refuse it: many a podcast's chain of counters has one)
-    private final class Redirects: NSObject, URLSessionTaskDelegate {
-        let local: Bool
-        init(local: Bool) { self.local = local }
+    ///
+    /// And stops an answer longer than `limit` as it comes: a feed's maker could have one without an end
+    private final class Rules: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        let local: Bool, limit: Int64
+        private let lock = NSLock()
+        private var watch: NSKeyValueObservation?
+        private var over = false
+        var tooBig: Bool { lock.withLock { over } }
+
+        init(local: Bool, limit: Int = .max) {
+            self.local = local
+            self.limit = Int64(limit)
+        }
+
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            let watch = task.observe(\.countOfBytesReceived) { [weak self] task, _ in
+                guard let self, task.countOfBytesReceived > self.limit else { return }
+                self.lock.withLock { self.over = true }
+                task.cancel()
+            }
+            lock.withLock { self.watch = watch }
+        }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler done: @escaping (URLRequest?) -> Void) {
@@ -64,7 +83,7 @@ enum PodcastNet {
     private static func check(_ response: URLResponse) throws -> HTTPURLResponse {
         guard let http = response as? HTTPURLResponse else { throw Problem(message: "It didn't answer") }
         guard (200...299).contains(http.statusCode) else {
-            // A redirect left as an answer is one Redirects refused
+            // A redirect left as an answer is one Rules refused
             throw Problem(message: (300...399).contains(http.statusCode) ? "It leads to an address that can't be asked."
                           : "\(http.url?.host ?? "It") answered \(http.statusCode)")
         }
@@ -73,16 +92,16 @@ enum PodcastNet {
 
     /// The answer whole, at most `limit` bytes. Through a file: what comes is not held in memory before it is measured
     static func data(_ address: String, limit: Int, local: Bool = false) async throws -> Data {
+        let rules = Rules(local: local, limit: limit)
         do {
-            let (file, response) = try await session.download(for: URLRequest(url: url(address, local: local)),
-                                                              delegate: Redirects(local: local))
+            let (file, response) = try await session.download(for: URLRequest(url: url(address, local: local)), delegate: rules)
             defer { try? FileManager.default.removeItem(at: file) }
             _ = try check(response)
             let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
             guard size <= limit else { throw Problem(message: "It is too big") }
             return try Data(contentsOf: file)
         } catch {
-            throw problem(error)
+            throw rules.tooBig ? Problem(message: "It is too big") : problem(error)
         }
     }
 
@@ -92,7 +111,7 @@ enum PodcastNet {
         do {
             var request = URLRequest(url: try url(address, local: local))
             request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
-            let (bytes, response) = try await session.bytes(for: request, delegate: Redirects(local: local))
+            let (bytes, response) = try await session.bytes(for: request, delegate: Rules(local: local))
             bytes.task.cancel()         // its answer's head was all that was asked: a server without ranges sends it whole
             let http = try check(response)
             guard !isPage(http.mimeType) else { throw Problem(message: "The server gave a web page, not the episode") }

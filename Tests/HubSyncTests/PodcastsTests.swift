@@ -180,6 +180,30 @@ final class PodcastsTests: XCTestCase {
         XCTAssertEqual(at, ahead + 1)
     }
 
+    /// What plays is written at each start, also the same again: another device's start may be on its way here
+    func testStartSaysSoAgain() async throws {
+        let d = Device("iPhone"), at = { PodcastsMerge.number(d.copy.read(PodcastsMerge.now)?["at"]) ?? 0 }
+        try d.copy.keepLook(try doc())
+        try await d.copy.start(ep(1), d.change)
+        let first = at()
+        try await d.copy.start(ep(1), d.change)
+        XCTAssertGreaterThan(at(), first)
+    }
+
+    /// Up Next made here in the moment a first sync brought the Hub's: neither is lost
+    func testNewFileMeetsTheSyncs() async throws {
+        let mine = Device("iPhone"), theirs = Device("laptop")
+        for d in [mine, theirs] { try d.copy.keepLook(try doc()) }
+        try await mine.copy.queueAdd(ep(1), mine.change)
+        try await theirs.copy.queueAdd(ep(2), theirs.change)
+        let folder = tempFolder("both"), engine = HubEngine(folder: folder, rules: [PodcastsRule()], url: nil) { _ in }
+        let read = { (d: Device) in try Data(contentsOf: d.folder.file("podcasts", PodcastsMerge.queue)) }
+        try HubFolder.write(folder.file("podcasts", PodcastsMerge.queue), try read(theirs))
+        try await engine.write("podcasts", PodcastsMerge.queue, try read(mine), base: nil, new: true)
+        let doc = PodcastsMerge.parse(PodcastsMerge.queue, try Data(contentsOf: folder.file("podcasts", PodcastsMerge.queue)))
+        XCTAssertEqual(Set((doc?["items"] as? [JSON] ?? []).map(PodcastsMerge.id)), [ep(1), ep(2)])
+    }
+
     // MARK: Through a Hub
 
     func testTwoDevices() async throws {
