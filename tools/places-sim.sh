@@ -5,7 +5,7 @@
 # the real one there: tools/places-computer.py runs Nightdrive's places, reminders and bus ($NIGHTDRIVE_DOTFILES, by
 # default ~/dotfiles) in a throwaway home joined to a test Hub ($NIGHTDRIVE_HUB, by default ../nightdrive-hub), and the
 # simulator on the Mac reaches both over ssh, on its own 127.0.0.1. The simulator is made for the run and deleted after
-# it, so iOS asks for the location. Pictures: build/places/. Takes about 5 minutes. Exit 1 when a check fails.
+# it, so iOS asks for the location. Pictures: build/places/. Takes about 2 minutes. Exit 1 when a check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TYPE=${1:-"iPhone 17 Pro"}
@@ -17,6 +17,8 @@ MAC=${NIGHTDRIVE_MAC:-$(cat .mac 2>/dev/null || true)}
 : "${MAC:?put the ssh address of the Mac (user@host) in .mac or NIGHTDRIVE_MAC}"
 case $MAC in -*) echo "not an ssh address: $MAC" >&2; exit 2 ;; esac
 PORT=18771 HUB_PORT=18772
+# Not simctl's own newest: the iOS 27.0 simulator watches no regions (isMonitoringAvailable is false there; a phone does)
+RUNTIME=${RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26-5}
 DATA=$(mktemp -d -t places-sim.XXXXXX)
 HUB_PID='' COMPUTER_PID='' TUNNEL_PID=''
 # shellcheck disable=SC2329  # run by the EXIT trap
@@ -42,10 +44,11 @@ TUNNEL_PID=$!
 
 echo "==> the UI test"
 fail=0
-tools/mac.sh env PLACES_TYPE="$TYPE" PLACES_AWAY="$PLACES_AWAY" PLACES_PORT="$PORT" PLACES_HUB_PORT="$HUB_PORT" \
+tools/mac.sh env PLACES_TYPE="$TYPE" PLACES_AWAY="$PLACES_AWAY" PLACES_PORT="$PORT" PLACES_HUB_PORT="$HUB_PORT" RUNTIME="$RUNTIME" \
   tools/places-uitest.sh || fail=1
 echo "==> the computer heard:"
 grep 'places-computer: ' "$DATA/computer.log" | sed 's/^/      /' || true
+rm -rf build/places
 mkdir -p build/places
 scp -q -o BatchMode=yes "$MAC:${NIGHTDRIVE_MAC_DIR:-Projects/nightdrive-companion}/build/places-shots/*.png" build/places/ || true
 exit $fail

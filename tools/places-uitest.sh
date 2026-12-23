@@ -38,5 +38,5 @@ echo "$out" | grep -E "places-ui:|error:|warning: .*Location|Test Case .*(passed
 echo "$out" | grep -Eq "Test Case .*PlacesUITests.* passed" || fail=1
 echo "==> the app said:"
 xcrun simctl spawn "$SIM" log show --start "$since" --style compact \
-  --predicate 'subsystem == "sh.nightdrive.app" AND category == "places"' | grep -o 'places: .*' | sed 's/^/      /' || true
+  --info --predicate 'subsystem == "sh.nightdrive.app" AND category == "places"' | grep -o 'places: .*' | sed 's/^/      /' || true
 exit $fail

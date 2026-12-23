@@ -103,7 +103,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `tools/places-sim.sh` (run it on Linux, not through mac.sh): #5791's done-when: the simulator's location goes home → away →
   home and the reminder for arriving home comes, straight and through the Hub, also with the app ended. The computer is
   Nightdrive's own places, reminders and bus in a throwaway home here (`tools/places-computer.py`), which the simulator
-  reaches over ssh.
+  reaches over ssh. On iOS 26.5: the iOS 27.0 simulator watches no regions (`isMonitoringAvailable` is false, so the
+  app hides the switch there).
 - `tools/mac.sh tools/desktop-sim.sh HOST PORT USER PASSWORD`: #4363's done-when in the simulator: a test computer
   (`tools/desktop-computer.py`) hands out a test wayvnc's screen, e.g. a Nightdrive sandbox's on the tailnet (`nightdrive
   sandbox --name N vnc`, then wayvnc again with a config of `enable_auth`, `relax_encryption`, `username`, `password`);

@@ -33,12 +33,14 @@ final class PlacesUITests: XCTestCase, PushUITesting {
         XCTAssertEqual(toggle.value as? String, "0", "it must be off until the user turns it on")
         shot("off")
         flip(toggle)
-        // "Allow While Using App", then "Change to Always Allow"
-        for label in ["While Using", "Always"] {
-            let button = springboard.alerts.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 10), "iOS didn't ask: \(label)")
-            shot("ask-\(label.split(separator: " ")[0])")
-            button.tap()
+        // Allow While Using App, then Change to Always Allow: each the second button, in the simulator's own language
+        for name in ["using", "always"] {
+            let alert = springboard.alerts.firstMatch
+            if !alert.waitForExistence(timeout: 10) { shot("failed") }
+            XCTAssertTrue(alert.exists, "iOS didn't ask: \(name)")
+            shot("ask-\(name)")
+            alert.buttons.element(boundBy: 1).tap()
+            RunLoop.current.run(until: .now.addingTimeInterval(1))
         }
         let here = app.buttons["Set Home to where I am now"]
         XCTAssertTrue(here.waitForExistence(timeout: 15), "no Home in the list")
@@ -63,9 +65,8 @@ final class PlacesUITests: XCTestCase, PushUITesting {
         call(computer, "POST", "mock/remind", ["text": "Ham in the oven"])
         call(computer, "POST", "mock/down", ["down": true])
         let before = events().count
-        // Nobody to ask while it is off: iOS gets the time a crossing took above
-        awayAndBack { RunLoop.current.run(until: .now.addingTimeInterval(40)) }
-        RunLoop.current.run(until: .now.addingTimeInterval(40))
+        awayAndBack { until("the leaving on the Hub", 90) { self.onHub() == "leave" } }
+        until("the arrival on the Hub", 90) { self.onHub() == "arrive" }
         XCTAssertEqual(events().count, before, "the computer was off")
         call(computer, "POST", "mock/down", ["down": false])
         call(computer, "POST", "mock/sync", [:])
@@ -106,6 +107,7 @@ final class PlacesUITests: XCTestCase, PushUITesting {
             .compactMap { $0["given"] as? [String: Any] }
     }
     func events() -> [String] { said("event").compactMap { $0["event"] as? String } }
+    func onHub() -> String? { (state()["left"] as? [String: String])?["home"] }
     func came() -> [String] { state()["came"] as? [String] ?? [] }
 
     func until(_ what: String, _ seconds: TimeInterval, _ met: () -> Bool) {
@@ -134,10 +136,15 @@ final class PlacesUITests: XCTestCase, PushUITesting {
         let logo = app.webViews.images["Nightdrive"].firstMatch
         XCTAssertTrue(logo.waitForExistence(timeout: 30), "no page")
         let screen = app.navigationBars["Nightdrive"]
-        for _ in 0..<5 where !screen.exists {       // the page listens a moment after it is drawn
-            logo.tap()
+        for _ in 0..<8 where !screen.exists {       // the page listens a moment after it is drawn
+            // A question that came late, over the page. A tap at the logo's place: to XCTest the image itself isn't
+            // hittable, as the bar around it takes the touch
+            let alert = springboard.alerts.firstMatch
+            if alert.exists { alert.buttons.element(boundBy: 1).tap() }
+            logo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             _ = screen.waitForExistence(timeout: 3)
         }
+        if !screen.exists { shot("failed") }
         XCTAssertTrue(screen.exists, "the computers' screen didn't open")
     }
 
@@ -149,6 +156,9 @@ final class PlacesUITests: XCTestCase, PushUITesting {
 
     func reveal(_ element: XCUIElement) {
         for _ in 0..<5 where !(element.exists && element.isHittable) { app.swipeUp() }
-        XCTAssertTrue(element.waitForExistence(timeout: 5), "not on the screen")
+        if !element.waitForExistence(timeout: 5) {
+            shot("failed")
+            XCTFail("not on the screen: \(element)\n\(app.debugDescription.prefix(6000))")
+        }
     }
 }
