@@ -46,6 +46,6 @@ final class RemoteMicrophone {
     private func keepAwake() {
         let state = UIDevice.current.batteryState
         let charging = state == .charging || state == .full
-        UIApplication.shared.isIdleTimerDisabled = wanted && charging
+        ScreenAwake.microphone = wanted && charging
     }
 }

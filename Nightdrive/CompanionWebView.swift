@@ -113,6 +113,11 @@ struct CompanionWebView: UIViewRepresentable {
         return web
     }
 
+    static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
+        // The page goes without a word (another computer picked, the can't-reach screen)
+        ScreenAwake.page = false
+    }
+
     func updateUIView(_ web: WKWebView, context: Context) {
         context.coordinator.navigation.failed = failed
         context.coordinator.speech.settings = settings

@@ -67,6 +67,8 @@ final class SpeechBridge: NSObject, WKScriptMessageHandler {
             dictation.abort()
         case "microphone":
             remote.wanted = body["wanted"] as? Bool == true
+        case "awake":
+            ScreenAwake.page = body["on"] as? Bool == true
         case "settings":
             settings()
         case "desktop":

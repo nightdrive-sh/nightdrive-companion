@@ -20,10 +20,13 @@ import UIKit
 /// `pause()`, `resume()`, `save()`, `look()`, posted to `nightdriveRecorder` (RecorderBridge); its state comes back as
 /// the window's `nightdrive-recorder` event.
 ///
+/// Version 7 (Nightdrive #5731): `awake(on)`, the page keeping the screen on (Studio's Control; ScreenAwake). A page that
+/// loads starts without it: the one before may have gone with it on.
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 6
+    static let version = 7
 
     @MainActor static var source: String { """
     (() => {
@@ -75,13 +78,15 @@ enum SpeechBridgeScript {
       const microphone = wanted => handler.postMessage({ id: 0, op: "microphone", wanted: wanted === true });
       const settings = () => handler.postMessage({ id: 0, op: "settings" });
       const desktop = () => handler.postMessage({ id: 0, op: "desktop" });
+      const awake = on => handler.postMessage({ id: 0, op: "awake", on: on === true });
+      awake(false);
       const rec = window.webkit?.messageHandlers?.nightdriveRecorder;
       const say = op => () => rec?.postMessage({ op });
       const recorder = rec ? Object.freeze({ start: say("start"), pause: say("pause"), resume: say("resume"),
                                              save: say("save"), look: say("look") }) : undefined;
 
       window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
-                                          SpeechRecognition, microphone, settings, desktop, recorder,
+                                          SpeechRecognition, microphone, settings, desktop, awake, recorder,
                                           _speech: event });
     })();
     """ }
