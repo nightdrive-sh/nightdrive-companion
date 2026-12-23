@@ -115,18 +115,23 @@ struct PushTarget: Equatable, Sendable {
         self.body = body
     }
 
-    /// From a tapped notification's userInfo: what the extension opened (`notice`), or, when it didn't get to (its
-    /// time ran out; the simulator, which may not run it for a simulated push), the encrypted payload opened here.
+    /// From a tapped notification's userInfo: the encrypted payload, opened here again. What the extension left of it
+    /// (`notice`) is only for when there are no keys to open it with: a push may come with a `notice` of its own and
+    /// without the word that starts the extension, and that one would say what a tap or Done does (Nightdrive #5772).
     init?(userInfo: [AnyHashable: Any], keys: () -> PushKeys?) {
+        if let k = keys() {
+            guard let notice = PushNotice.open(userInfo, keys: k) else { return nil }
+            self.init(address: notice.address, task: notice.message.task, session: notice.message.open,
+                      remind: notice.message.remind, host: notice.message.host, body: notice.message.body)
+            return
+        }
         if let n = userInfo["notice"] as? [String: Any], let address = n["address"] as? String {
             self.init(address: address, task: n["task"] as? Int, session: n["open"] as? String,
                       remind: (n["remind"] as? String).flatMap { RemindAction.isID($0) ? $0 : nil },
                       host: (n["host"] as? String).flatMap { RemindAction.isID($0) ? $0 : nil }, body: n["body"] as? String)
             return
         }
-        guard let k = keys(), let notice = PushNotice.open(userInfo, keys: k) else { return nil }
-        self.init(address: notice.address, task: notice.message.task, session: notice.message.open,
-                  remind: notice.message.remind, host: notice.message.host, body: notice.message.body)
+        return nil
     }
 
     /// The page's event for it (Nightdrive's web/tasks.js and sessions.js listen), as a script for the web view; nil

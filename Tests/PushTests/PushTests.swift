@@ -85,6 +85,11 @@ final class PushMessageTests: XCTestCase {
         XCTAssertEqual(raw?.session, #"it's "x""#)
         XCTAssertEqual(raw?.script,
                        #"dispatchEvent(new CustomEvent('nightdrive:open-session', { detail: { id: "it's \"x\"" }, cancelable: true }))"#)
+        // A `notice` somebody else put in the push says nothing
+        let forged: [AnyHashable: Any] = ["notice": ["address": "a1", "task": 9, "remind": "r1"]]
+        XCTAssertNil(PushTarget(userInfo: forged, keys: { self.keys }))
+        let both = try info(#"{"title":"T","body":"B","task":7}"#).merging(forged) { $1 }
+        XCTAssertEqual(PushTarget(userInfo: both, keys: { self.keys })?.task, 7)
         XCTAssertNil(PushTarget(address: "a", task: nil, session: nil).script)
         XCTAssertNil(PushTarget(userInfo: ["aps": [:]], keys: { self.keys }))
     }
