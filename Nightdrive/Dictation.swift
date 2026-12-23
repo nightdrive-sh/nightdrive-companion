@@ -90,6 +90,7 @@ final class Dictation {
     // MARK: - Listening
 
     private func begin(with recognizer: SFSpeechRecognizer) throws {
+        PodcastPlayer.shared.hold(true)         // the app's own podcast isn't lowered as another app's is
         let session = AVAudioSession.sharedInstance()
         // playAndRecord, so that sound the page or another app plays is lowered rather than stopped
         try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .defaultToSpeaker])
@@ -142,6 +143,7 @@ final class Dictation {
         if !PhoneRecorder.shared.busy {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
+        PodcastPlayer.shared.hold(false)
         report?(.ended)
     }
 

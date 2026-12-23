@@ -206,4 +206,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
         // Quiet: without a token there is nothing to register, and the next launch asks again
     }
+
+    /// The podcasts' downloads came while the app was closed (PodcastDownloads): taken in, then iOS is told
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == PodcastDownloads.session else { return completionHandler() }
+        PodcastDownloads.shared.finished = completionHandler
+    }
 }

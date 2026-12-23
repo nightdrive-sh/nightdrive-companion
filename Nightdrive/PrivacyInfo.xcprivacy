@@ -10,7 +10,8 @@
   - UserDefaults (CA92.1): the app's own settings and state (Places, ComputerLink's last seen, Recorder's device id,
     PushStore, the Desktop's mode)
   - File timestamps (C617.1): of the app's own copies in its container (Hub/: stat in HubHashes, modification dates in
-    Tasks, Notes and Inbox copies; RecordingFile's creation date)
+    Tasks, Notes, Inbox and Podcasts copies; RecordingFile's creation date)
+  - Disk space (E174.1): whether an episode has room before it is downloaded (PodcastDownloads)
 -->
 <plist version="1.0">
 <dict>
@@ -50,6 +51,14 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>C617.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>E174.1</string>
 			</array>
 		</dict>
 	</array>

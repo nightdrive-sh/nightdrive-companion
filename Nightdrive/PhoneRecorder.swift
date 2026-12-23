@@ -76,6 +76,7 @@ final class PhoneRecorder: NSObject {
             error = "Nightdrive may not use the microphone: allow it in Settings › Nightdrive."
             return tell()
         }
+        PodcastPlayer.shared.pause()
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])

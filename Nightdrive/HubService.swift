@@ -30,6 +30,8 @@ final class HubService {
         let device = UIDevice.current.model
         engine = HubEngine(folder: .appDefault(device: device), rules: [TasksRule(device: device), NotesRule(device: device),
                                                                   InboxRule(), SnapshotRule(),
+                                                                  // Before Recorder's, whose upload may take minutes
+                                                                  PodcastsRule(pulled: { Task { @MainActor in PodcastsAPI.pulled() } }),
                                                                   RecorderInRule(device: RecorderAPI.deviceID),
                                                                   RecorderTextRule()], url: nil,
                            publish: { out.yield($0) })

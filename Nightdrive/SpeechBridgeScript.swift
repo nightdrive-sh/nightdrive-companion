@@ -23,10 +23,14 @@ import UIKit
 /// Version 7 (Nightdrive #5731): `awake(on)`, the page keeping the screen on (Studio's Control; ScreenAwake). A page that
 /// loads starts without it: the one before may have gone with it on.
 ///
+/// Version 8 (Nightdrive #5741): `podcasts`, the app's own podcast player (PodcastPlayer) for the Podcasts view: `play(id)`,
+/// `resume()`, `pause()`, `toggle()`, `seek(to)`, `skip(by)`, `look()`, posted to `nightdrivePodcasts` (PodcastsBridge); its
+/// state comes back as the window's `nightdrive-podcasts` event.
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 7
+    static let version = 8
 
     @MainActor static var source: String { """
     (() => {
@@ -85,8 +89,15 @@ enum SpeechBridgeScript {
       const recorder = rec ? Object.freeze({ start: say("start"), pause: say("pause"), resume: say("resume"),
                                              save: say("save"), look: say("look") }) : undefined;
 
+      const pod = window.webkit?.messageHandlers?.nightdrivePodcasts;
+      const tell = (op, more) => pod?.postMessage({ op, ...more });
+      const podcasts = pod ? Object.freeze({ play: id => tell("play", { id: String(id) }), resume: () => tell("resume"),
+                                             pause: () => tell("pause"), toggle: () => tell("toggle"), look: () => tell("look"),
+                                             seek: to => tell("seek", { to: Number(to) || 0 }),
+                                             skip: by => tell("skip", { by: Number(by) || 0 }) }) : undefined;
+
       window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
-                                          SpeechRecognition, microphone, settings, desktop, awake, recorder,
+                                          SpeechRecognition, microphone, settings, desktop, awake, recorder, podcasts,
                                           _speech: event });
     })();
     """ }

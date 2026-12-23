@@ -22,6 +22,7 @@ struct NightdriveApp: App {
         HubService.registerBackground()
         PushCenter.shared.start()
         LocationCenter.shared.start()
+        PodcastsAPI.start()
         // The demo's computer, answered from the app (#4996): for URLSession.shared; AppScheme's session lists it too
         URLProtocol.registerClass(DemoProtocol.self)
     }
