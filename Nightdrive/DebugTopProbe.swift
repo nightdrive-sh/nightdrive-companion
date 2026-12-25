@@ -34,7 +34,7 @@ enum DebugTopProbe {
       };
       // The demo's lists are short: each made longer than the screen
       const long = document.createElement("style");
-      long.textContent = ".irows::after, .nrows::after, .nbody::after, section.home::after { content: ''; display: block; flex: none; height: 2000px; }";
+      long.textContent = ".irows::after, .ibody::after, section.home::after { content: ''; display: block; flex: none; height: 2000px; }";
       await till("section.home .tk-row");
       document.head.append(long);
       document.body.append(label);
@@ -48,15 +48,13 @@ enum DebugTopProbe {
       s.el.querySelector("textarea").setSelectionRange(2, 7);
       await scene("sheet", [".sheet", ".irows"]);
       s.close();
-      $("body > .detail").dispatchEvent(new CustomEvent("leave"));
-      await wait(1200);
       if (!phone) {
-        $('[data-app="notes"]').click();
-        await till(".nrow");
-        $(".nrow").click();
-        await till(".nbody");
-        await scene("left", [".nrows", ".nbody"], ".nrows");
-        await scene("right", [".nrows", ".nbody"], ".nbody");
+        // the list and a message side by side, which they are with the side panel closed
+        if (document.body.classList.contains("side-beside")) $(".side-btn").click();
+        $(".irow").click();
+        await till(".ibody");
+        await scene("left", [".irows", ".ibody"], ".irows");
+        await scene("right", [".irows", ".ibody"], ".ibody");
       }
       label.textContent = "top end";
     })();
