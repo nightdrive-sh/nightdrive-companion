@@ -97,6 +97,7 @@ struct CompanionWebView: UIViewRepresentable {
         DebugProbe.install(in: config)
         DebugStartProbe.install(in: config)
         DebugAwakeProbe.install(in: config)
+        DebugTopProbe.install(in: config)
         #endif
 
         let web = WKWebView(frame: .zero, configuration: config)
@@ -105,6 +106,8 @@ struct CompanionWebView: UIViewRepresentable {
         // The page draws under the status bar and home indicator and pads itself (env(safe-area-inset-*))
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.scrollView.bounces = false
+        // A tap on the status bar scrolls what is in view to its start (Nightdrive #5971)
+        _ = TopTap(under: web)
         web.isOpaque = false
         web.backgroundColor = Palette.backgroundUI
         web.scrollView.backgroundColor = Palette.backgroundUI

@@ -9,14 +9,14 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `Nightdrive/`: the app. One file, one thing: `Places` + `Keychain` (the computers,
   the chosen one and the Hub, #4070), `PlacesView` + `HubSection` (their screen), `Reachability`, `CompanionView` (the
   page and the can't-reach screen), `StartCover` (the launch screen's picture over the page until its first frame,
-  #4392), `CompanionWebView` (the WKWebView), `WebNavigation` (where it may go, errors),
+  #4392), `CompanionWebView` (the WKWebView), `TopTap` (a tap on the status bar, told to the page, which scrolls what is in view to its start, Nightdrive #5971), `WebNavigation` (where it may go, errors),
   `MicrophonePermission` (answers the page's microphone request, so it never asks), `ComputerLink` (whether the
   computer answers, when it was last seen), `AppScheme` + `ProxyLoad` (the page's own address `nightdrive://<host>-<port>/`:
   its files from the copy, `/api/…` on to the computer, #4071), `HubAskAPI` (Ask Claude's `/api/ask…` to the Hub's
   Ask Claude while the computer is off, #4422), `Dictation` (native speech
   recognition), `SpeechBridge` + `SpeechBridgeScript` (the page's `window.nightdrive.SpeechRecognition`, protocol.md ›
   The app), `RemoteMicrophone` + `MicrophoneBanner` (the app as the computer's microphone, #3173: protocol.md › The
-  microphone), `ScreenAwake` (the idle timer: the page's `awake`, Nightdrive #5731, and the microphone's), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe`, `DebugAwakeProbe`, `DebugRecorderProbe`, `DebugPodcastsProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
+  microphone), `ScreenAwake` (the idle timer: the page's `awake`, Nightdrive #5731, and the microphone's), `DebugProbe`, `DebugNotesProbe`, `DebugInboxProbe`, `DebugAskProbe`, `DebugStartProbe`, `DebugAwakeProbe`, `DebugTopProbe`, `DebugRecorderProbe`, `DebugPodcastsProbe` and `DebugHub` (debug builds only), `HubService` (the sync's runs: live, background), `BackgroundTime` (work that must finish as the app
   leaves: the sync, the Desktop's stop), `PushCenter`
   (notifications: the permission, the APNs token, taps, and `AppDelegate`) + `NotificationsSection` (its switch),
   `PhoneRecorder` + `RecorderBridge` (the app's own recorder for the page's Recorder view, bridge 6, Nightdrive #5511: AAC, the audio background mode so it records locked; `RecordingFile`: recorded as ADTS, `.recording.aac`, so a recording the app didn't live to save still plays, made an m4a at Save or by the next launch's rescue, #5514), `RecorderAPI` (the page's `/api/recorder…` from the recordings made here, Hub or not) + `RecorderSender` (with no Hub, a recording posted to the computer's `/api/recorder/upload` and its transcript fetched back), `DemoProtocol` (the demo's computer, #4996: "Try the demo" on the computers' screen adds `demo.nightdrive.invalid`,
@@ -148,6 +148,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `tools/demo-snapshot.sh` (on Linux): records Companion's demo into `Nightdrive/Demo/companion-demo.json` from
   Nightdrive's `config/companion` (`$NIGHTDRIVE_COMPANION_WEB`), with a throwaway home. Run it again when the page has
   changed enough that the demo looks old; Nightdrive's `demosnap_test.py` walks the page from such a snapshot.
+- `tools/mac.sh tools/top-sim.sh ["iPad Pro 13-inch (M5)"]`: #5971's done-when: the status bar tapped over the home, a
+  list, an open sheet and (an iPad) two columns, on Companion's demo.
 - `tools/mac.sh ./build.sh`: TestFlight: an unsigned archive, signed on export and uploaded with the team's App Store
   Connect API key (ids in the Mac copy's `.env`, git-ignored), with no Apple account in Xcode and the login keychain
   locked (#4405). `tools/signing-check.sh` runs first and fails in one line when the key or the signing is missing.
