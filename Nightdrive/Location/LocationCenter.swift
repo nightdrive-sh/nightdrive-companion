@@ -121,8 +121,8 @@ import UIKit
         // Off for the whole device reads as denied, or iOS's question gets no answer. Asked off the main thread, as iOS wants
         guard await Task.detached(operation: { CLLocationManager.locationServicesEnabled() }).value else { throw Refused.off }
         if manager.authorizationStatus == .notDetermined {
-            await withCheckedContinuation {
-                permissions.append($0)
+            await withCheckedContinuation { (asked: CheckedContinuation<Void, Never>) in
+                permissions.append(asked)
                 manager.requestWhenInUseAuthorization()
             }
         }
@@ -130,12 +130,13 @@ import UIKit
         return try await locate()
     }
 
-    /// iOS looks once at a time: one who asks meanwhile gets the same answer
+    /// iOS looks once at a time: one who asks meanwhile gets the same answer. Requested at each ask all the same, so one iOS
+    /// dropped doesn't leave the later ones waiting for good
     private func locate() async throws -> CLLocation {
         do {
             return try await withCheckedThrowingContinuation {
                 positions.append($0)
-                if positions.count == 1 { manager.requestLocation() }
+                manager.requestLocation()
             }
         } catch is CLError {
             throw PlaceProblem(words: "iOS didn't find where you are. Try again.")
