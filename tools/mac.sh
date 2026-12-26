@@ -42,9 +42,12 @@ if [ -f "$DOT_REPO/config/hub/lib/cli.py" ]; then
   # The snippets' reader, which the Hub's snippets rule imports (config/hub/lib/snippets_rule.py, #5814)
   ssh "$HOST" "mkdir -p Projects/nightdrive-computer/config/hypr"
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/hypr/scripts/" "$HOST:Projects/nightdrive-computer/config/hypr/scripts/"
+  # The kit's folder watch, which the Hub's rules import (config/hub/lib/tree_watch.py, #6034)
+  ssh "$HOST" "mkdir -p Projects/nightdrive-computer/config/quickshell/kit"
+  rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/quickshell/kit/" "$HOST:Projects/nightdrive-computer/config/quickshell/kit/"
   # The signal bus's paths, which Companion's calendarview imports from its tree (wire.py, Nightdrive #3816)
   rsync -a --delete --exclude __pycache__/ "$DOT_REPO/config/signals/" "$HOST:Projects/nightdrive-computer/config/signals/"
-  for p in tasks notes files recorder mail podcasts reader; do     # the Hub's rules import these plugins' libraries (recorder: Nightdrive #4263, mail: #5814, podcasts, which uses Reader's: #5741)
+  for p in tasks notes files recorder mail podcasts reader maps; do     # the Hub's rules import these plugins' libraries (recorder: Nightdrive #4263, mail: #5814, podcasts, which uses Reader's: #5741, maps: #6034)
     [ -d "$DOT_REPO/plugins/$p" ] || continue
     rsync -a --delete --exclude __pycache__/ "$DOT_REPO/plugins/$p/" "$HOST:Projects/nightdrive-computer/plugins/$p/"
   done

@@ -159,7 +159,104 @@ final class TasksSyncTests: XCTestCase {
         } catch {}
     }
 
-    /// Tasks' quick tasks' folder (Nightdrive #4506): synced like a list's, but no list here, its tasks in none
+    /// A task done by mistake and undone (#6034): all it was before is back, what it waited for and the task inside too
+    func testUndoPutsBackWhatDoneTookAway() async throws {
+        let folder = tempFolder("iPhone")
+        let waits = ["X-NIGHTDRIVE-WAITING:a test", "X-NIGHTDRIVE-WAITING-AT:20261124T080000Z", "X-NIGHTDRIVE-WAITING-BY:7",
+                     "X-NIGHTDRIVE-READY:20261124T090000Z", "X-NIGHTDRIVE-PLAN:20261124T070000Z"]
+        try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Effort", "STATUS:NEEDS-ACTION", "SEQUENCE:3"] + waits, uid: "a"))
+        try folder.put("home/b.ics", Self.vtodo(["SUMMARY:Inside", "RELATED-TO;RELTYPE=PARENT:a",
+                                                 "X-NIGHTDRIVE-WAITING:a choice"], uid: "b"))
+        try folder.put("home/c.ics", Self.vtodo(["SUMMARY:Done before", "STATUS:COMPLETED", "RELATED-TO;RELTYPE=PARENT:a"],
+                                                uid: "c"))
+        let before = VTodo(folder.text("home/a.ics")!)!, c = folder.text("home/c.ics")
+        let copy = TasksCopy(root: folder.files("tasks"))
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(folder.file("tasks", path), data) }
+        let undo = try await copy.edit(["uid": "a", "done": true], write: write)["undo"] as! [String]
+        XCTAssertEqual(copy.one("a")?["waiting"] as? String, "")
+        XCTAssertEqual(copy.one("b")?["done"] as? Bool, true)
+
+        let body = try JSONSerialization.data(withJSONObject: ["sids": undo])
+        XCTAssertTrue(TasksCopy.ownUndo(body))
+        let got = try await copy.undo(["sids": undo], write: write)
+        XCTAssertEqual(got["undone"] as? Int, 1)
+        let a = try XCTUnwrap(VTodo(folder.text("home/a.ics")!))
+        XCTAssertEqual(TaskMerge.fields(a).values, TaskMerge.fields(before).values)
+        XCTAssertEqual(a.get("SEQUENCE"), "5")                          // after the done's: the newest of the three
+        XCTAssertEqual(copy.one("a")?["waiting"] as? String, "a test")
+        XCTAssertEqual(copy.one("a")?["done"] as? Bool, false)
+        XCTAssertEqual(copy.one("b")?["done"] as? Bool, false)
+        XCTAssertEqual(copy.one("b")?["waiting"] as? String, "a choice")
+        XCTAssertEqual(folder.text("home/c.ics"), c)
+
+        do {
+            _ = try await copy.undo(["sids": undo], write: write)
+            XCTFail("undone twice")
+        } catch is TasksCopy.Problem {}
+        // The computer's ids, or a body that isn't one, go on to the computer
+        for other in [#"{"sids":["18a3f"]}"#, #"{"sids":["18a3f","app-1"]}"#, #"{"sids":[]}"#, "x"] {
+            XCTAssertFalse(TasksCopy.ownUndo(Data(other.utf8)), other)
+        }
+        XCTAssertFalse(TasksCopy.ownUndo(nil))
+    }
+
+    /// Changed since the edit: another field's change stays; the same field's, or a file gone, and nothing is written
+    func testUndoKeepsWhatChangedSince() async throws {
+        let folder = tempFolder("iPhone")
+        try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Milk", "X-NIGHTDRIVE-WAITING:a test"], uid: "a"))
+        try folder.put("home/b.ics", Self.vtodo(["SUMMARY:Inside", "RELATED-TO;RELTYPE=PARENT:a"], uid: "b"))
+        let copy = TasksCopy(root: folder.files("tasks"))
+        let write: TasksCopy.Write = { path, data, _ in try HubFolder.write(folder.file("tasks", path), data) }
+        var undo = try await copy.edit(["uid": "a", "done": true], write: write)["undo"] as! [String]
+        var t = VTodo(folder.text("home/a.ics")!)!
+        t.set("SUMMARY", "Oat milk")
+        try folder.put("home/a.ics", t.text)
+        _ = try await copy.undo(["sids": undo], write: write)
+        XCTAssertEqual(copy.one("a")?["title"] as? String, "Oat milk")
+        XCTAssertEqual(copy.one("a")?["waiting"] as? String, "a test")
+        XCTAssertEqual(copy.one("a")?["done"] as? Bool, false)
+        XCTAssertEqual(copy.one("a")?["note"] as? String, "")
+
+        undo = try await copy.edit(["uid": "a", "title": "Rye milk"], write: write)["undo"] as! [String]
+        _ = try await copy.edit(["uid": "a", "title": "Soy milk"], write: write)
+        do {
+            _ = try await copy.undo(["sids": undo], write: write)
+            XCTFail("written over a later title")
+        } catch is TasksCopy.Problem {}
+        XCTAssertEqual(copy.one("a")?["title"] as? String, "Soy milk")
+
+        undo = try await copy.edit(["uid": "a", "done": true], write: write)["undo"] as! [String]
+        HubFolder.remove(folder.file("tasks", "home/b.ics"))            // the task inside deleted elsewhere
+        do {
+            _ = try await copy.undo(["sids": undo], write: write)
+            XCTFail("a deleted task brought back")
+        } catch is TasksCopy.Problem {}
+        XCTAssertNil(folder.text("home/b.ics"))
+        XCTAssertEqual(copy.one("a")?["done"] as? Bool, true)
+    }
+
+    /// The done reached the Hub before its undo: the undo reaches it too, and a computer has what the task waited for
+    func testUndoReachesTheHub() async throws {
+        let hub = try TestHub()
+        _ = try await hub.put("home/a.ics", Self.vtodo(["SUMMARY:Gate", "X-NIGHTDRIVE-WAITING:a test"], uid: "a"), base: 0)
+        let phone = tempFolder("iPhone")
+        let engine = HubEngine(folder: phone, rules: [TasksRule(device: "iPhone")], url: hub.url, publish: { _ in })
+        _ = await engine.sync()
+        let copy = TasksCopy(root: phone.files("tasks"))
+        let write: TasksCopy.Write = { path, data, base in try await engine.write("tasks", path, data, base: base) }
+        let undo = try await copy.edit(["uid": "a", "done": true], write: write)["undo"] as! [String]
+        _ = await engine.sync()
+        let done = try await hub.text("home/a.ics")
+        XCTAssertEqual(VTodo(done ?? "")?.get("STATUS"), "COMPLETED")
+        _ = try await copy.undo(["sids": undo], write: write)
+        let s = await engine.sync()
+        XCTAssertEqual(s.pending, 0)
+        let onHub = try await hub.text("home/a.ics")
+        let back = try XCTUnwrap(VTodo(onHub ?? ""))
+        XCTAssertFalse(TasksCopy.isDone(back))
+        XCTAssertEqual(back.get("X-NIGHTDRIVE-WAITING"), "a test")
+    }
+
     /// The tier a task sorts in, as Tasks' order.rank (#4896): its priority's, or where a move on the desktop put it
     func testRankByPriorityOrWhereAMovePutIt() throws {
         let folder = tempFolder("iPhone")
@@ -173,6 +270,7 @@ final class TasksSyncTests: XCTestCase {
         XCTAssertEqual(rank, ["h": 0, "n": 1, "none": 1, "l": 2, "p": 0, "q": 2, "odd": 2])
     }
 
+    /// Tasks' quick tasks' folder (Nightdrive #4506): synced like a list's, but no list here, its tasks in none
     func testTheQuickFolderIsNoList() async throws {
         let folder = tempFolder("iPhone")
         try folder.put("home/a.ics", Self.vtodo(["SUMMARY:Effort"], uid: "a"))

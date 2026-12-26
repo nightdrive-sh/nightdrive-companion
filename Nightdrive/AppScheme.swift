@@ -8,7 +8,8 @@ import WebKit
 ///   files found then are the page's offer to reload (#4392);
 /// - `/api/…` goes on to the computer (WebAPI says what may), through ProxyLoad; while the computer is off, it gets
 ///   `503 {"error": "<computer> isn't on"}` at once;
-/// - `/api/tasks` and `/api/tasks/add|edit|attach`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), and so
+/// - `/api/tasks` and `/api/tasks/add|edit|attach`, the Tasks view's, are the app's own once a Hub is set (TasksAPI), with
+///   `/api/tasks/undo` of an edit made here (#6034), and so
 ///   are the Notes view's `/api/notes…` (NotesAPI) and the Inbox view's `/api/inbox…` but a button's press and
 ///   `?as=m4a` (InboxAPI);
 /// - `/api/recorder…`, the Recorder view's, is the app's own, Hub or not (RecorderAPI, #5511);
@@ -58,9 +59,11 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         let method = task.request.httpMethod ?? "GET"
         // The demo's computer is all made up (DemoProtocol, #4996): the Hub's copies are the user's own, never its
         let hub = !DemoSnapshot.isDemo(link.machine)
-        if hub, TasksAPI.handles(method: method, path: path) {
+        // An undo is the app's or the computer's by its body, read once: WebKit may hand it as a stream (#6034)
+        let undo = method == "POST" && path == TasksAPI.undo ? Self.body(of: task.request) : nil
+        if hub, TasksAPI.handles(method: method, path: path, body: undo) {
             // The Tasks view: from the app's own copy, synced through the Hub (TasksAPI), the computer on or off
-            let body = Self.body(of: task.request)
+            let body = undo ?? Self.body(of: task.request)
             Task {
                 let (status, json) = await TasksAPI.answer(method: method, path: path, query: parts.percentEncodedQuery,
                                                            body: body)
@@ -101,7 +104,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             guard WebAPI.allows(method: method, path: path) else {
                 return answer(task, 403, json: ["error": "Not one of Companion's requests"])
             }
-            Task { await self.forward(task, path: path, query: parts.percentEncodedQuery) }
+            Task { await self.forward(task, path: path, query: parts.percentEncodedQuery, body: undo) }
         } else if path == "/app/info" {
             Task { await self.info(task) }
         } else if method == "GET", path.hasPrefix(Self.snapshotPrefix) {
@@ -165,7 +168,8 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
 
     // MARK: The computer
 
-    private func forward(_ task: any WKURLSchemeTask, path: String, query: String?) async {
+    /// body: the request's when it was read already
+    private func forward(_ task: any WKURLSchemeTask, path: String, query: String?, body: Data?) async {
         await link.ready()
         let id = ObjectIdentifier(task)
         guard live[id] != nil else { return }
@@ -187,7 +191,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
         for name in WebAPI.requestHeaders {
             if let value = task.request.value(forHTTPHeaderField: name) { request.setValue(value, forHTTPHeaderField: name) }
         }
-        request.httpBody = Self.body(of: task.request)
+        request.httpBody = body ?? Self.body(of: task.request)
         let fields = await headers()
         // Checked again after the last wait, with no other before the load is kept: a task WebKit stopped meanwhile
         // is answered no more (it raises on one), and its stop has already looked for the load to cancel (#4780)

@@ -58,7 +58,8 @@ enum DebugProbe {
     /// tools/tasks-sim.sh's (`-tasksprobe YES`, Nightdrive #3401): the Tasks tab's rows and its sync line every 1.5 s,
     /// and the steps of `-tasks.do` done once through the view's own buttons, as a person would: `view:ID` (a project),
     /// `add:TITLE` (the sheet's Add), `done:TITLE` (a ready row's Done, else the page's), `open:TITLE` (the task's page, Nightdrive #4199),
-    /// `pane:N` (its Note | Claude switch), separated by `|`; the page's title, its conversation's lines, whether it
+    /// `pane:N` (its Note | Claude switch), `undone:TITLE` (done and taken back by the edit's own undo, #6034), `undo:ID`
+    /// (another's undo, which goes on to the computer), separated by `|`; the page's title, its conversation's lines, whether it
     /// has its field and its off line are said with the rows
     private static func tasksScript(_ steps: [String]) -> String {
         let todo = (try? JSONSerialization.data(withJSONObject: steps)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
@@ -104,6 +105,16 @@ enum DebugProbe {
                   document.querySelector(".tk-app.paged .tp-back")?.click();
                 }
               }
+              const post = (path, body) => fetch(path, { method: "POST", body: JSON.stringify(body),
+                headers: { "Content-Type": "application/json", "X-Companion": "1" } }).then(async r => ({ status: r.status, ...await r.json() }));
+              if (op === "undone") {
+                const uid = (await (await fetch("/api/tasks")).json()).tasks.find(t => t.title === arg)?.uid;
+                const done = await post("/api/tasks/edit", { uid, done: true });
+                const back = await post("/api/tasks/undo", { sids: done.undo });
+                const now = (await (await fetch("/api/tasks")).json()).tasks.find(t => t.uid === uid);
+                say({ undone: back.status, was: done.task?.done, left: done.task?.waiting, done: now.done, waiting: now.waiting });
+              }
+              if (op === "undo") say({ passed: arg, status: (await post("/api/tasks/undo", { sids: [arg] })).status });
               if (op === "open") row(arg)?.querySelector(".tk-title").click();
               if (op === "pane") document.querySelector(`.tp-segs [data-pane="${arg}"]`)?.click();
               await wait(1200);

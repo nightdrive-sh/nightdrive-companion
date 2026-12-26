@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// The page's Tasks view from the app's own copy of Tasks (Nightdrive #3401): what Companion's protocol.md › The Tasks
-/// view says `GET /api/tasks` and `POST /api/tasks/add|edit` answer, the same JSON as the computer's
+/// view says `GET /api/tasks` and `POST /api/tasks/add|edit|undo` answer, the same JSON as the computer's
 /// config/companion/lib/taskview.py, read from and written to the copy (HubFolder's files/tasks), which the sync takes
 /// to the Hub. So the view works with the computer off and with no network: a change waits in the copy until the Hub
 /// answers.
@@ -36,6 +36,7 @@ final class TasksCopy: @unchecked Sendable {
     }
 
     let root: URL
+    let undos = TasksUndo()          // the edits that can be taken back (TasksCopy+Undo)
     private let lock = NSLock()
     private var parsed: [String: (stamp: [Double], json: [String: Any]?)] = [:]
     private var paths: [String: String] = [:]       // uid: list/file.ics, from the last read
@@ -265,8 +266,8 @@ final class TasksCopy: @unchecked Sendable {
         return p
     }
 
-    /// A task's file, parsed, and as it was read (the write's base)
-    private func load(_ path: String) throws -> (task: VTodo, read: Data) {
+    /// A task's file, parsed, and as it was read (the write's base); TasksCopy+Undo uses it too
+    func load(_ path: String) throws -> (task: VTodo, read: Data) {
         guard let data = HubFolder.read(HubFolder.join(root, path)), let t = VTodo(data: data) else {
             throw Problem(message: "No such task")
         }
@@ -356,8 +357,8 @@ final class TasksCopy: @unchecked Sendable {
         return ["task": made]
     }
 
-    /// `POST /api/tasks/edit`: { uid, title?, due?, note?, note_base?, done? } → { task }; done closes the tasks inside it
-    /// too. note_base: the note it was written from, so that what the sync brought meanwhile stays (NoteMerge)
+    /// `POST /api/tasks/edit`: { uid, title?, due?, note?, note_base?, done? } → { task, undo }; done closes the tasks
+    /// inside it too. undo: the ids `undo` takes back (TasksCopy+Undo). note_base: the note it was written from, so that what the sync brought meanwhile stays (NoteMerge)
     func edit(_ body: [String: Any], write: Write) async throws -> [String: Any] {
         guard let uid = try Self.uid(body) else { throw Problem(message: "No such task") }
         let path = try path(of: uid)
@@ -381,15 +382,17 @@ final class TasksCopy: @unchecked Sendable {
         }
         task.touch()
         try await write(path, task.data, loaded.read)
+        var changed = [TasksUndo.File(path: path, before: loaded.read, after: task.data)]
         for p in inside {
             guard let inner = try? load(p), !Self.isDone(inner.task) else { continue }
             var t = inner.task
             Self.close(&t)
             t.touch()
             try await write(p, t.data, inner.read)
+            changed.append(TasksUndo.File(path: p, before: inner.read, after: t.data))
         }
         guard let now = one(uid) else { throw Problem(message: "No such task") }
-        return ["task": now]
+        return ["task": now, "undo": [undos.add(changed)]]
     }
 
     /// The paths of the open tasks inside a task, and inside those, from the last read

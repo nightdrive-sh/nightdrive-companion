@@ -18,8 +18,11 @@ BUNDLE=sh.nightdrive.app
 DEMO_PORT=18762
 DATA=$(mktemp -d -t tasks-sim)
 HUB_PID='' DEMO_PID=''
-for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib"; do [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }; done
-cp -R "$WEB_REPO" "$DATA/companion"
+for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib" "$COMPUTER/config/signals"; do [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }; done
+# Companion in a Nightdrive tree's place: its lib finds config/signals (calendarview's wire) three folders up
+mkdir -p "$DATA/root/config" "$DATA/run"
+cp -R "$WEB_REPO" "$DATA/root/config/companion"
+ln -s "$COMPUTER/config/signals" "$DATA/root/config/signals"
 
 hub_start() {     # PORT (0: a free one); sets PORT
   (cd "$HUB_REPO" && exec python3 -m hub serve --data "$DATA/hub" --port "$1") >"$DATA/hub.log" 2>&1 &
@@ -34,7 +37,7 @@ hub_start() {     # PORT (0: a free one); sets PORT
 hub_stop() { if [ -n "$HUB_PID" ]; then kill "$HUB_PID" 2>/dev/null || true; wait "$HUB_PID" 2>/dev/null || true; fi; HUB_PID=; : >"$DATA/hub.log"; }
 demo_start() {
   # The desktop's Tasks code and icons the page shares (Nightdrive #4198) from the computer's copy beside it
-  (cd "$DATA/companion/lib" && COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
+  (cd "$DATA/root/config/companion/lib" && XDG_RUNTIME_DIR="$DATA/run" COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
   DEMO_PID=$!
   for _ in $(seq 50); do
     curl -sf -H "Host: 127.0.0.1:$DEMO_PORT" "http://127.0.0.1:$DEMO_PORT/api/app/manifest" >/dev/null && return 0
@@ -122,8 +125,9 @@ demo_start
 launch
 check "the Tasks view shows the Hub's tasks, numbered" rows_say '"t":"Pay the electricity bill","n":"#40"'
 shot online
-launch "view:needs"
+launch "view:needs|undo:18a3f"
 check "Needs you has the waiting and the ready task" rows_say '"t":"Book the car.s service","n":"#38".*"t":"Docs: the Tasks view","n":"#39"'
+check "an undo of the computer's goes on to it (#6034)" probe_says '"passed":"18a3f","status":200'
 shot needs
 
 echo "==> the computer's Companion off and no Hub: a task added, another ticked"
@@ -135,7 +139,9 @@ check "the ticked one shows done" rows_say '"t":"Pay the electricity bill","n":"
 check "both wait in the app (unreachable, 2 pending)" probe_says 'reach=unreachable pending=2'
 sleep 2
 shot offline
-launch "view:needs"
+launch "undone:Book the car's service|view:needs"
+check "done by mistake and undone, the computer off: it waits for the same again (#6034)" \
+  probe_says '"undone":200,"was":true,"left":"","done":false,"waiting":"Which garage'
 check "with the computer off, Needs you from the copy's files" rows_say '"t":"Docs: the Tasks view","n":"#39"'
 shot needs-offline
 launch       # Home's list again, where the new task's number is to come
