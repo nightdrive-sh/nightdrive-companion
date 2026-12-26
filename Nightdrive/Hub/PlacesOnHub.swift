@@ -6,7 +6,8 @@ import Foundation
 /// done. The computer does what is in it at its next sync and takes the file away.
 ///
 /// Written straight to the Hub, not through the app's copy, as a reminder's answer is (RemindAnswer): a crossing comes
-/// with the app in the background. It needs no service.json: only that computer reads it.
+/// with the app in the background. It needs no service.json. Where the Hub's reminders are on, the service there tells the
+/// reminders and runs the rules that wait for it (Nightdrive #5736); the computer does the rest once it is on.
 ///
 /// Each crossing is signed with the computer's key (`key` of its GET /api/places, which only its own devices get), as
 /// whoever can write to the Hub could otherwise say that the user came home (Nightdrive #5772).

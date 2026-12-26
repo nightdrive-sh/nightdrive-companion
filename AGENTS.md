@@ -53,13 +53,15 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   both together. The phone never writes the Hub's `feeds/` or `fetcher.json`. The place is written as it plays and sent by
   a sync of that collection alone (`HubEngine.sync(only:)`), locked too; one started on another device stops here, which
   is told from the place's own last stamp.
-- `Nightdrive/Location/`: the places the device comes to and leaves (#5791, Nightdrive's protocol.md › Places), off until
+- `Nightdrive/Location/`: the places the device comes to and leaves (#5791, Nightdrive's protocol.md › Places; the user
+  reads "Your locations", #6010, as the computer says Locations), off until
   the switch on the computers' screen: `LocationCenter` (iOS's side: the permission, a region per circle, which starts the
   app in the background at a crossing; the one position asked is "Set to where I am now"'s), `LocationSection` (the
   switch and the places), and `Rules/`, Foundation only and a package for its tests: `PlaceWatchState` (which side of each
   circle, the crossings nobody has taken yet; a side that changed however it was learnt is a crossing), `PlaceWatcher`
   (sends them to the computer, else the Hub, else keeps them; tells what is watched), `PlaceComputer` (the requests).
-  `Hub/PlacesOnHub` writes `places/HOST/DEVICE.json`, straight to the Hub as RemindAnswer. The state is in the Keychain,
+  `Hub/PlacesOnHub` writes `places/HOST/DEVICE.json`, straight to the Hub as RemindAnswer; the Hub's
+  services tell reminders and run rules by it with the computer off (#5736). The state is in the Keychain,
   this device only: a backup on another phone would else speak as this one. Never log or keep a position.
 - `Nightdrive/Web/`: the app's copy of Companion's page (#4071), Foundation only and a package of its own for its tests
   like Hub/: `WebManifest` (Nightdrive's `GET /api/app/manifest`, `config/companion/lib/webfiles.py`), `WebCopy` (the
