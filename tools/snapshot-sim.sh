@@ -4,8 +4,8 @@
 # copies beside this tree as ../nightdrive-companion-web) and its snapshot written to the Hub by Companion's own
 # writer (lib/snapshot.py, with Nightdrive's config/hub/lib from ../nightdrive-computer), as its server does before it
 # stops. With the computer on, the live tiles; with it off, the app shows the snapshot dimmed, a session's question and
-# last line, the time it was read and no buttons, and a tap on a Tasks run's tile opens its task in the Tasks view (#4192); with the computer
-# back, the live tiles again. Prints each check and saves build/snap-*.png. Runs on the Mac (from Linux: tools/mac.sh
+# last line, the time it was read and no buttons, and a tap on a Tasks run's tile opens its task's page in the
+# Tasks view (#4192); with the computer back, the live tiles again. Prints each check and saves build/snap-*.png. Runs on the Mac (from Linux: tools/mac.sh
 # tools/snapshot-sim.sh). DEVICE is a simulator's name, by default an iPad. Exit 1 when a check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -16,12 +16,15 @@ COMPUTER=${NIGHTDRIVE_COMPUTER:-$(cd .. && pwd)/nightdrive-computer}
 PYTHON=${PYTHON:-$(command -v python3.12 || command -v /opt/homebrew/bin/python3.12 || command -v python3)}
 DEVICE=${1:-"iPad Pro 13-inch (M5)"}
 BUNDLE=sh.nightdrive.app
-DEMO_PORT=18762
+DEMO_PORT=18776     # not tasks-sim.sh's, so both can run; the demo lets in only its own Host, 127.0.0.1:PORT
 DATA=$(mktemp -d -t snapshot-sim)
 HUB_PID='' DEMO_PID='' PORT=''
-for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib"; do [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }; done
+for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib" "$COMPUTER/config/signals"; do [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }; done
 [ -f "$WEB_REPO/lib/snapshot.py" ] || { echo "Companion at $WEB_REPO has no snapshot.py (Nightdrive #4073)" >&2; exit 2; }
-cp -R "$WEB_REPO" "$DATA/companion"
+# Companion in a Nightdrive tree's place: its lib finds config/signals (calendarview's wire) three folders up
+mkdir -p "$DATA/root/config" "$DATA/run"
+cp -R "$WEB_REPO" "$DATA/root/config/companion"
+ln -s "$COMPUTER/config/signals" "$DATA/root/config/signals"
 
 hub_start() {
   (cd "$HUB_REPO" && exec python3 -m hub serve --data "$DATA/hub" --port 0) >"$DATA/hub.log" 2>&1 &
@@ -35,7 +38,7 @@ hub_start() {
 }
 hub_stop() { if [ -n "$HUB_PID" ]; then kill "$HUB_PID" 2>/dev/null || true; wait "$HUB_PID" 2>/dev/null || true; fi; HUB_PID=; }
 demo_start() {
-  (cd "$DATA/companion/lib" && exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
+  (cd "$DATA/root/config/companion/lib" && XDG_RUNTIME_DIR="$DATA/run" COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
   DEMO_PID=$!
   for _ in $(seq 50); do
     curl -sf -H "Host: 127.0.0.1:$DEMO_PORT" "http://127.0.0.1:$DEMO_PORT/api/app/manifest" >/dev/null && return 0
@@ -63,7 +66,7 @@ seed_task() {   # NUMBER TITLE: a task in the computer's Nightdrive list
 
 # The computer's server writes its sessions as it stops: here the demo's sessions, through the same writer
 write_snapshot() {
-  (cd "$DATA/companion/lib" && PYTHONPATH="$COMPUTER/config/hub/lib" "$PYTHON" -c "
+  (cd "$DATA/root/config/companion/lib" && PYTHONPATH="$COMPUTER/config/hub/lib" "$PYTHON" -c "
 import time, sessions, snapshot
 w = snapshot.Writer(config=lambda: {'url': 'http://127.0.0.1:$PORT'})
 w.latest = (snapshot.public(sessions.Demo().look()), time.time())
@@ -125,13 +128,15 @@ demo_stop
 echo "==> the computer off: the app shows the snapshot, read only"
 launch
 check "the snapshot shows in place of Sessions" says '"off":true,"shown":true'
-check "with the time it was read" says "\"note\":\"$HOST isn't on · as it was at [0-9]"
+check "in Sessions' view, opened from its tile on the home" says '"app":"sessions"'
+shot off
+check "with the time it was read" says '"note":"As it was at [0-9]'
 check "a session's open question" says '"text":"Which order should threads sort in'
 check "a session's last line" says '"text":"Keep the old relay port as a fallback'
 check "no buttons on its tiles" no_buttons
 check "a Tasks run's tile asks for its task" says '"tapped":3919'
-check "and opens it in the Tasks view" says '"app":"tasks","sheet":"#3919 · Nightdrive[^"]*Companion: Tasks'"'"' runs"'
-shot off
+check "and opens it in the Tasks view" says '"app":"tasks","page":"Companion: Tasks'"'"' runs","meta":"#3919'
+shot task
 
 echo "==> the computer back: live again"
 demo_start
@@ -139,5 +144,5 @@ check "the live tiles, the snapshot gone" says '"off":false,"shown":false,"live"
 shot back
 
 echo "      $(last | cut -c1-400)"
-echo "==> screenshots: build/snap-on.png build/snap-off.png build/snap-back.png"
+echo "==> screenshots: build/snap-on.png build/snap-off.png build/snap-task.png build/snap-back.png"
 exit $fail

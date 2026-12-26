@@ -101,6 +101,8 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   `../nightdrive-companion-web`). The speech-recognition dialog stays over its screenshots (simctl can't grant it).
 - `tools/mac.sh tools/tasks-sim.sh`, `notes-sim.sh`, `inbox-sim.sh`: Tasks, Notes and Inbox through a test Hub with the
   computer's Companion off, against the page in `../nightdrive-companion-web` (dev's, by default).
+- `tools/mac.sh tools/snapshot-sim.sh`: the sessions' snapshot (Nightdrive #4073) through a test Hub: live with the
+  computer on, read only with it off, a Tasks run's tile opening its task's page, live again (`build/snap-*.png`).
 - `tools/mac.sh tools/ask-sim.sh`: #4422's done-when: with Companion's demo off, the home's Ask Claude tile lit and a
   request answered through a stand-in for the Hub's Ask Claude (`tools/hub-ask-demo.py`, `-hubask.url`); dimmed without it.
 - `tools/mac.sh tools/added-sim.sh`: #4484's done-when: Companion's demo (its #4101 thread has two cards of tasks a run

@@ -140,26 +140,30 @@ enum DebugProbe {
     }
 
     /// tools/snapshot-sim.sh's (`-snapprobe YES`, Nightdrive #4073): the sessions' snapshot every 1.5 s, as the page
-    /// shows it while the computer is off (its note and tiles); once it shows, Sessions' card is tapped on the home
-    /// (#4189) and then a Tasks run's tile, and which view is open and the task sheet's number and title (#4192) say
-    /// where the tap took it
+    /// shows it while the computer is off (its note and tiles); once it shows, Sessions' tile is tapped on the home
+    /// (#4189) and then a Tasks run's tile, and which view is open, the task's page's title and the line under it (its
+    /// number, #4192) say where the tap took it
     private static let snapScript = """
     (() => {
       const say = d => window.webkit.messageHandlers.probe.postMessage(JSON.stringify({ what: "snap", ...d }));
-      let tapped = null;
+      let tapped = null, seen = 0;
       window.addEventListener("nightdrive:open-task", e => { tapped = e.detail.number; });
       setInterval(() => {
         const body = document.body.classList, box = document.querySelector(".snap");
         const run = box?.querySelector("[data-task]");
         if (run && !box.hidden && tapped === null) {
-          if (body.contains("at-home")) document.querySelector('.app-card[data-app="sessions"]')?.click();
-          else if (body.contains("app-sessions")) run.click();
+          if (body.contains("at-home")) document.querySelector('.tile[data-app="sessions"]')?.click();
+          else if (body.contains("app-sessions")) {
+            seen ||= Date.now();      // left on screen a while first, for the test's picture of it
+            if (Date.now() - seen > 8000) run.click();
+          }
         }
-        const sheet = document.querySelector(".tk-sheet");
+        const page = document.querySelector(".tk-app.paged .tk-page");
         say({ off: body.contains("machine-off"), shown: !!box && !box.hidden,
               live: document.querySelectorAll(".sessions .tile:not(.new)").length,
               app: ["sessions", "tasks"].find(a => body.contains(`app-${a}`)) || "home",
-              sheet: sheet ? `${sheet.querySelector(".tk-about")?.textContent || ""} ${sheet.querySelector(".tk-f-title")?.value || ""}` : "",
+              page: page?.querySelector(".tp-title")?.textContent || "",
+              meta: page?.querySelector(".tp-meta")?.textContent.replace(/\\s+/g, " ").trim() || "",
               note: box?.querySelector(".snap-note")?.textContent.replace(/\\s+/g, " ").trim() || "", tapped,
               tiles: [...(box?.querySelectorAll(".tile") || [])].map(t => ({
                 name: t.querySelector(".name")?.textContent || "",
