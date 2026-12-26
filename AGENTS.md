@@ -56,7 +56,7 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
 - `Nightdrive/Location/`: the places the device comes to and leaves (#5791, Nightdrive's protocol.md › Places; the user
   reads "Your locations", #6010, as the computer says Locations), off until
   the switch on the computers' screen: `LocationCenter` (iOS's side: the permission, a region per circle, which starts the
-  app in the background at a crossing; the one position asked is "Set to where I am now"'s), `LocationSection` (the
+  app in the background at a crossing; a position is asked only at a press: "Set to where I am now", and the page's map), `HereBridge` (that map's button, bridge 9, Nightdrive #6022: answered to the page alone, never sent on; the page's side is `Core/HereScript`, and navigator.geolocation stays taken away, `Core/NoGeolocation`), `LocationSection` (the
   switch and the places), and `Rules/`, Foundation only and a package for its tests: `PlaceWatchState` (which side of each
   circle, the crossings nobody has taken yet; a side that changed however it was learnt is a crossing), `PlaceWatcher`
   (sends them to the computer, else the Hub, else keeps them; tells what is watched), `PlaceComputer` (the requests).

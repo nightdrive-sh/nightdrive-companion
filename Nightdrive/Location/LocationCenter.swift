@@ -5,8 +5,9 @@ import UIKit
 
 /// iOS's side of the places (Nightdrive #5791, protocol.md › Places): the permission, a region around each place, and
 /// iOS's word on them for PlaceWatcher, which tells the computers. iOS itself watches the regions and starts the app
-/// in the background when the device crosses one, so the app never follows where the device is. The one position it asks
-/// for is for "Set to where I am now", sent as the place's centre and not kept.
+/// in the background when the device crosses one, so the app never follows where the device is. A position is asked only at a
+/// press: "Set to where I am now", sent as the place's centre and not kept, and the page's map (HereBridge, #6022), which
+/// shows it and sends it nowhere.
 ///
 /// CLLocationManager's regions and not CLMonitor: they need no task of the app's own waiting for the events, and start
 /// an ended app with only the delegate in place.
@@ -18,6 +19,8 @@ import UIKit
 
     /// What the user has to change in iOS's Settings for the switch to be on
     enum Missing { case location, always, precise }
+    /// Why the map gets no position: iOS doesn't let the app, or Location Services are off for the whole device
+    enum Refused: Error { case denied, off }
 
     let watcher: PlaceWatcher
     private(set) var authorization: CLAuthorizationStatus
@@ -28,7 +31,9 @@ import UIKit
     @ObservationIgnored private let manager = CLLocationManager()
     /// The switch was just turned on: "While Using" is followed by iOS's question for Always
     @ObservationIgnored private var asking = false
-    @ObservationIgnored private var position: CheckedContinuation<CLLocation, any Error>?
+    /// Who waits for the one position under way, and for the answer to iOS's question
+    @ObservationIgnored private var positions: [CheckedContinuation<CLLocation, any Error>] = []
+    @ObservationIgnored private var permissions: [CheckedContinuation<Void, Never>] = []
 
     static var available: Bool { CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) }
 
@@ -110,12 +115,27 @@ import UIKit
         await refresh()
     }
 
+    /// Where the device is now, however sure (horizontalAccuracy says), for the map. iOS asks the first time, for While Using
+    /// only: Always is the switch's (`asking`)
+    func here() async throws -> CLLocation {
+        // Off for the whole device reads as denied, or iOS's question gets no answer. Asked off the main thread, as iOS wants
+        guard await Task.detached(operation: { CLLocationManager.locationServicesEnabled() }).value else { throw Refused.off }
+        if manager.authorizationStatus == .notDetermined {
+            await withCheckedContinuation {
+                permissions.append($0)
+                manager.requestWhenInUseAuthorization()
+            }
+        }
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) else { throw Refused.denied }
+        return try await locate()
+    }
+
+    /// iOS looks once at a time: one who asks meanwhile gets the same answer
     private func locate() async throws -> CLLocation {
-        guard position == nil else { throw PlaceProblem(words: "Still looking for where you are.") }
         do {
             return try await withCheckedThrowingContinuation {
-                position = $0
-                manager.requestLocation()
+                positions.append($0)
+                if positions.count == 1 { manager.requestLocation() }
             }
         } catch is CLError {
             throw PlaceProblem(words: "iOS didn't find where you are. Try again.")
@@ -177,6 +197,11 @@ extension LocationCenter: CLLocationManagerDelegate {
     nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus, full = manager.accuracyAuthorization == .fullAccuracy
         MainActor.assumeIsolated {
+            if status != .notDetermined {
+                let waiting = permissions
+                permissions = []
+                for w in waiting { w.resume() }
+            }
             guard status != authorization || full != precise else { return }    // also called once at the start
             authorization = status
             precise = full
@@ -215,15 +240,17 @@ extension LocationCenter: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let last = locations.last else { return }
         MainActor.assumeIsolated {
-            position?.resume(returning: last)
-            position = nil
+            let waiting = positions
+            positions = []
+            for w in waiting { w.resume(returning: last) }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: any Error) {
         MainActor.assumeIsolated {
-            position?.resume(throwing: error)
-            position = nil
+            let waiting = positions
+            positions = []
+            for w in waiting { w.resume(throwing: error) }
         }
     }
 }

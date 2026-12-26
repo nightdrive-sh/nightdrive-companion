@@ -34,6 +34,8 @@ is a thin native shell around it and does what a web page can't:
 - **Notifications,** end-to-end encrypted: the relay can't read them (RFC 8291).
 - **Locations,** off until you turn it on: iOS watches a circle around each location you have named, and the app tells your computer
   only that you came or left, for reminders like "when I come home". Where you are is sent only when you set a location there.
+- **Where you are on the map** (Maps): only when you tap its location button. It stays on the device: neither your computer nor your Hub gets it,
+  and the map services see only which part of the map you look at and search in.
 - **The computer's screen** (Desktop): its screen over VNC, mirrored or as an extra display.
 - **Several computers.** Their addresses are kept in the Keychain; tap the computer's name on the page to pick
   another or set the Hub's address.

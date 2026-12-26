@@ -31,7 +31,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>With Always, Nightdrive notices when you come to the locations you have named or leave them, for reminders like "when I come home". Your computer (or your own Hub, while it is off) hears only that you came or left.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Nightdrive uses your location to set one of your named locations to where you are, and to notice when you come to them or leave them. Your computer (or your own Hub, while it is off) hears only that you came or left.</string>
+	<string>Nightdrive shows where you are on its map when you tap the location button there; that stays on this device. It can also set one of your named locations to where you are, and notice when you come to them or leave them: your computer (or your own Hub, while it is off) then hears only that you came or left.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Nightdrive listens while you hold Dictate or Answer, to turn your words into text for your computer, and records in Recorder, for your computer to transcribe.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

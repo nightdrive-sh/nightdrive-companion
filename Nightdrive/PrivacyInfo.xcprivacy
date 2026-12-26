@@ -5,7 +5,7 @@
   No tracking. Collected: only the push token Nightdrive's relay keeps (Device ID, #5816), the same as App Store
   Connect's answers and Ferry's manifest; a notification's contents pass it encrypted end to end. All else the app sends
   goes to the user's own computer and Hub, so too a place's centre and the arrivals and leavings (LocationCenter,
-  #5791), so Location isn't declared. Keep it in step with the code: a new required-reason
+  #5791), so Location isn't declared; the map's position stays on the device (HereBridge, #6022). Keep it in step with the code: a new required-reason
   API (boot time, disk space, …) gets its entry here. The Debug* probes are debug builds only and not counted.
   - UserDefaults (CA92.1): the app's own settings and state (Places, ComputerLink's last seen, Recorder's device id,
     PushStore, the Desktop's mode)

@@ -28,6 +28,7 @@ struct CompanionWebView: UIViewRepresentable {
         let speech: SpeechBridge
         let recorder: RecorderBridge
         let podcasts: PodcastsBridge
+        let here: HereBridge
         var attempt = 0
         weak var web: WKWebView?
         /// The page has loaded (its modules, and so its listeners, are there)
@@ -64,6 +65,7 @@ struct CompanionWebView: UIViewRepresentable {
             speech = SpeechBridge(machine: machine, remote: remote, settings: settings)
             recorder = RecorderBridge(machine: machine)
             podcasts = PodcastsBridge(machine: machine)
+            here = HereBridge(machine: machine)
             navigation.finished = { [weak self] in
                 self?.loaded = true
                 self?.open()
@@ -90,7 +92,9 @@ struct CompanionWebView: UIViewRepresentable {
         context.coordinator.recorder.install(in: config)
         // The app's player for the Podcasts view (bridge 8, #5741)
         context.coordinator.podcasts.install(in: config)
-        // The app has iOS's leave for the location for its places (Nightdrive #5791); the page has no use for it
+        // Where the device is, for the Maps view at a press of its button (bridge 9, #6022)
+        context.coordinator.here.install(in: config)
+        // The app has iOS's leave for the location; the page gets it from that bridge only, never from the web view itself
         config.userContentController.addUserScript(
             WKUserScript(source: NoGeolocation.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         #if DEBUG

@@ -27,10 +27,13 @@ import UIKit
 /// `resume()`, `pause()`, `toggle()`, `seek(to)`, `skip(by)`, `look()`, posted to `nightdrivePodcasts` (PodcastsBridge); its
 /// state comes back as the window's `nightdrive-podcasts` event.
 ///
+/// Version 9 (Nightdrive #6022): `here`, where the device is for the Maps view (HereScript, HereBridge): `ask()`, a promise,
+/// and `settings()`, the app's page in iOS's Settings.
+///
 /// The contract is Nightdrive's config/companion/protocol.md › The app; change both together.
 enum SpeechBridgeScript {
     /// What the page can tell the app apart by; a later bridge gives a higher number
-    static let version = 8
+    static let version = 9
 
     @MainActor static var source: String { """
     (() => {
@@ -96,9 +99,10 @@ enum SpeechBridgeScript {
                                              seek: to => tell("seek", { to: Number(to) || 0 }),
                                              skip: by => tell("skip", { by: Number(by) || 0 }) }) : undefined;
 
+      const { here, answer } = \(HereScript.source);
       window.nightdrive = Object.freeze({ app: "ios", version: \(version), device: \(deviceJSON),
-                                          SpeechRecognition, microphone, settings, desktop, awake, recorder, podcasts,
-                                          _speech: event });
+                                          SpeechRecognition, microphone, settings, desktop, awake, recorder, podcasts, here,
+                                          _speech: event, _here: answer });
     })();
     """ }
 
