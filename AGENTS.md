@@ -136,11 +136,16 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   home's first frame, the screen filmed and its frames at 0.2 s steps in `build/start-*.png`, a flat (blank) one
   counted; `START_UITEST=1` runs StartUITests after each, `CONFIG=Release` times a release build. It uses a simulator
   of its own ("Nightdrive start", made the first time) in light mode, where a plain launch screen is white.
-- `tools/mac.sh tools/update-sim.sh OLD_APP [closed|open]`: an update in the simulator (#6043): the first opening of
-  this build on an earlier one's data, 2700 made-up tasks and a sync of 600 changed ones under way; OLD_APP is the
-  earlier commit's debug .app, built from a `git archive` of it. `open` installs over the open app: iOS ends it, with
-  no crash report. A real crash leaves an .ips on the phone at once, which a paired Mac lists without the user:
-  `xcrun devicectl device info files --device UDID --domain-type systemCrashLogs`.
+- `tools/mac.sh tools/update-sim.sh OLD_APP [closed|open]`: #6043's done-when: an update in the simulator, the first
+  opening of this build on an earlier one's data: 2700 made-up tasks, 600 of them changed as it opens, and 800 MB of
+  Inbox pictures read whole (the scans' kept hashes gone), its memory's peak at most 700 MB (build 189: 1081). OLD_APP
+  is the earlier commit's debug .app, built from a `git archive` of it.
+- The app closed by itself and there is no crash report: iOS may have ended it for its memory (3.3 GB on an iPhone 16
+  Pro Max), which can leave no .ips and no JetsamEvent (#6043). A paired Mac lists the phone's reports (`xcrun devicectl
+  device info files --device UDID --domain-type systemCrashLogs`); what tells is the phone's own log, with the phone on a
+  cable and unlocked: `sudo log collect --device-udid UDID --start TIME`, then SpringBoard's "Process exited" (its
+  domain and code) and the kernel's "memorystatus: killing". Loops that read files with FileHandle need an
+  `autoreleasepool` for each piece (HubFolder.hash).
 - `tools/mac.sh tools/demo-sim.sh`: #5770's done-when: "Try the demo" on a clean install opens the demo's home, on a
   simulator made for the run (the keychain keeps the computers through an uninstall). Run it after a change to
   WebCopy's, AppScheme's or DemoProtocol's requests: a URLSession of its own must be given DemoProtocol.

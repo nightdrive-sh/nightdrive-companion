@@ -3,11 +3,13 @@
 # build on the data an earlier build left. OLD_APP is that build's debug .app for the simulator. A test Hub has $TASKS
 # made-up tasks (2700, one with a 250 KB note); the old build syncs them and is ended; the computer changes $CHANGED of
 # them and Companion's page changes too; this build is installed over it and opened, Tasks in view, as the sync brings
-# the changes. With `open` the new build is installed while the old one is still open, which shows whether iOS ends an
+# the changes. The Hub also has $PICTURES Inbox pictures of 1 MB (800), and the scans' kept hashes (state/hashes) are
+# taken away before that opening, so the whole copy is read: build 189 held all it read and iOS ended it at 3.3 GB. The
+# simulator has no such limit, so the check is the memory's peak, at most $MOST MB (700). With `open` the new build is installed while the old one is still open, which shows whether iOS ends an
 # app being updated, and whether that leaves a report. One round, on a simulator of its own, as only a first opening
 # counts; several can run at once with a DEMO_PORT each and $NEW_APP, this tree's build made before them.
 # Checked: the app's process is the same one from its opening until $STAY s after its sync, it has every task, nothing is
-# left waiting, and the Mac has no new crash report. Its memory's peak is printed. Runs on the Mac (from Linux:
+# left waiting, and the Mac has no new crash report. Runs on the Mac (from Linux:
 # tools/mac.sh tools/update-sim.sh …). Exit 1 when a check fails.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,7 +17,7 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 OLD_APP=${1:?usage: tools/update-sim.sh OLD_APP [ROUNDS]}
 MODE=${2:-closed}
 case $MODE in closed|open) ;; *) echo "closed or open, not $MODE" >&2; exit 2 ;; esac
-TASKS=${TASKS:-2700} CHANGED=${CHANGED:-600} STAY=${STAY:-15}
+TASKS=${TASKS:-2700} CHANGED=${CHANGED:-600} PICTURES=${PICTURES:-800} MOST=${MOST:-700} STAY=${STAY:-15}
 HUB_REPO=${NIGHTDRIVE_HUB:-$(cd .. && pwd)/nightdrive-hub}
 WEB_REPO=${NIGHTDRIVE_COMPANION_WEB:-$(cd .. && pwd)/nightdrive-companion-web}
 COMPUTER=${NIGHTDRIVE_COMPUTER:-$(cd .. && pwd)/nightdrive-computer}
@@ -83,6 +85,19 @@ for n in range(first, first + count):
     (folder / f"t{n}.ics").write_text("\r\n".join(lines + ["END:VTODO", "END:VCALENDAR", ""]), newline="")
 PY
 }
+pictures() {   # straight to the Hub, as another computer's messages
+  "$PYTHON" - "$PORT" "$PICTURES" <<'PY'
+import hashlib, http.client, os, sys
+hub, block = http.client.HTTPConnection("127.0.0.1", int(sys.argv[1])), os.urandom(1 << 20)
+for i in range(int(sys.argv[2])):
+    data = i.to_bytes(8, "big") + block[8:]
+    hub.request("PUT", f"/v1/c/inbox/files/20261201-080000-{i:04x}/a.png?base=0", data,
+                {"Hub-Hash": hashlib.sha256(data).hexdigest(), "Content-Type": "application/octet-stream"})
+    answer = hub.getresponse()
+    if answer.status != 200: sys.exit(f"the Hub refused a picture: {answer.status} {answer.read()[:200]}")
+    answer.read()
+PY
+}
 page() { printf '\n:root { --update-sim: %s; }\n' "$1" >>"$DATA/root/config/companion/web/app.css"; }
 
 fail=0
@@ -132,6 +147,7 @@ reports >"$DATA/before"
 make_simulator "Nightdrive update" "$DEVICE"
 tasks 1 "$TASKS" First
 computer join "http://127.0.0.1:$PORT" --no-timer >/dev/null
+pictures
 demo_start
 wait "$BOOT_PID"
 xcrun simctl install "$SIM" "$OLD_APP"
@@ -149,6 +165,7 @@ if [ "$MODE" = open ]; then
   change
 else
   xcrun simctl terminate "$SIM" "$BUNDLE" 2>/dev/null || true
+  rm -rf "$(xcrun simctl get_app_container "$SIM" "$BUNDLE" data)/Library/Application Support/Hub/state/hashes"
   demo_stop
   page new
   change
@@ -157,6 +174,7 @@ else
 fi
 launch
 if stays; then say 0 "the new build's first opening goes on (peak $PEAK MB)"; else say 1 "the new build's first opening goes on"; fi
+say "$([ "$PEAK" -le "$MOST" ] && echo 0 || echo 1)" "its memory's peak is at most $MOST MB ($PEAK)"
 if has_all Second "$CHANGED"; then say 0 "no task is lost"; else say 1 "no task is lost"; fi
 sleep 3
 new=$(ours)

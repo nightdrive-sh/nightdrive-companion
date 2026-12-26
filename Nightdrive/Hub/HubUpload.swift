@@ -60,7 +60,9 @@ enum HubUpload {
         while received < size {
             try Task.checkCancellation()
             try f.seek(toOffset: UInt64(received))
-            guard let data = try f.read(upToCount: min(step, size - received)), !data.isEmpty else {
+            // Let go once sent, not at the upload's end (HubFolder.hash, #6043)
+            guard let data = try autoreleasepool(invoking: { try f.read(upToCount: min(step, size - received)) }),
+                  !data.isEmpty else {
                 throw Changed()     // shorter than it was: changed since the scan
             }
             let sent = received

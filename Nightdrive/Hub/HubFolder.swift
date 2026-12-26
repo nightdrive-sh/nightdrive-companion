@@ -56,7 +56,9 @@ struct HubFolder: Sendable {
         return try? Data(contentsOf: url)
     }
 
-    /// The file's hash, read a piece at a time: a recording is hundreds of MB, never held whole (#5516)
+    /// The file's hash, read a piece at a time: a recording is hundreds of MB, never held whole (#5516). Each piece in a
+    /// pool of its own: FileHandle hands it autoreleased, so without one every piece stayed in memory until the whole
+    /// scan was over, and a scan of a phone's gigabytes of pictures was the app's end at iOS's limit (#6043)
     static func hash(of url: URL) -> String? {
         var dir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &dir), !dir.boolValue,
@@ -64,7 +66,11 @@ struct HubFolder: Sendable {
         defer { try? f.close() }
         var sha = SHA256()
         do {
-            while let piece = try f.read(upToCount: 1 << 20), !piece.isEmpty { sha.update(data: piece) }
+            while try autoreleasepool(invoking: {
+                guard let piece = try f.read(upToCount: 1 << 20), !piece.isEmpty else { return false }
+                sha.update(data: piece)
+                return true
+            }) {}
         } catch {
             return nil
         }
@@ -120,18 +126,19 @@ struct HubFolder: Sendable {
         let fm = FileManager.default
         func walk(_ url: URL, _ rel: String) {
             guard let names = try? fm.contentsOfDirectory(atPath: url.path) else { return }
-            for raw in names.sorted() where !raw.hasPrefix(".") {
+            // A pool for each: thousands of files' attributes in one run with no pause (#6043)
+            for raw in names.sorted() where !raw.hasPrefix(".") { autoreleasepool {
                 let name = HubNames.normalized(raw)
                 let child = url.appendingPathComponent(raw)
                 let path = rel.isEmpty ? name : rel + "/" + name
                 guard let attrs = try? fm.attributesOfItem(atPath: child.path),
-                      let type = attrs[.type] as? FileAttributeType else { continue }
+                      let type = attrs[.type] as? FileAttributeType else { return }
                 if type == .typeDirectory {
                     walk(child, path)
                 } else if type == .typeRegular, accept(path), let h = hashes?.hash(path, child) ?? hash(of: child) {
                     out[path] = h       // gone between the listing and the read: the next sync sees it
                 }
-            }
+            } }
         }
         walk(dir, "")
         hashes?.save()
