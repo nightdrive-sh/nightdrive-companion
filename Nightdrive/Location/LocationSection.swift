@@ -1,8 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// The places' part of PlacesView (Nightdrive #5791): the switch, off until the user turns it on, and each computer's
-/// places with where this device is and "Set to where I am now". The places are made on the computer.
+/// The locations' part of PlacesView (Nightdrive #5791): the switch, off until the user turns it on, and each computer's
+/// places with where this device is and "Set to where I am now". The places are made on the computer. The user reads
+/// "Your locations", as the computer's Settings say Locations (#6010) and "Location" alone is iOS's permission; the
+/// code and the API keep "place".
 struct LocationSection: View {
     var location: LocationCenter
 
@@ -25,11 +27,11 @@ struct LocationSection: View {
                     }
                 }
                 if computers.isEmpty {
-                    Text("No places yet. Add them on the computer: Settings › Places.").foregroundStyle(.secondary)
+                    Text("No locations yet. Add them on the computer: Settings › Network › Locations.").foregroundStyle(.secondary)
                 }
             }
         } header: {
-            Text("Places").font(.inter(TypeSize.small, .semibold))
+            Text("Your locations").font(.inter(TypeSize.small, .semibold))
         } footer: {
             Text(footer).font(.inter(TypeSize.small))
         }
@@ -39,8 +41,8 @@ struct LocationSection: View {
         switch location.missing {
         case .location: "iOS has location off for Nightdrive. Choose Always there."
         case .always: "iOS lets Nightdrive see your location only while it is open. Choose Always, so it notices when you come home."
-        case .precise: "Turn on Precise Location too: without it iOS can't tell when you reach a place."
-        case nil: "For reminders like “when I come home”. iOS watches a circle around each place, and your computer "
+        case .precise: "Turn on Precise Location too: without it iOS can't tell when you arrive."
+        case nil: "For reminders like “when I come home”. iOS watches a circle around each location, and your computer "
             + "(or your own Hub, while it is off) hears only that you came or left, never where you are."
         }
     }

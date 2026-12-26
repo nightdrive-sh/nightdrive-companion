@@ -32,8 +32,8 @@ is a thin native shell around it and does what a web page can't:
 - **Podcasts.** Plays on the device itself, locked and with the computer off, with the lock screen's controls and
   episodes downloaded for offline. How far you are goes through the Hub, so the computer goes on from the same place.
 - **Notifications,** end-to-end encrypted: the relay can't read them (RFC 8291).
-- **Places,** off until you turn it on: iOS watches a circle around each of your places, and the app tells your computer
-  only that you came or left, for reminders like "when I come home". Where you are is sent only when you set a place there.
+- **Locations,** off until you turn it on: iOS watches a circle around each location you have named, and the app tells your computer
+  only that you came or left, for reminders like "when I come home". Where you are is sent only when you set a location there.
 - **The computer's screen** (Desktop): its screen over VNC, mirrored or as an extra display.
 - **Several computers.** Their addresses are kept in the Keychain; tap the computer's name on the page to pick
   another or set the Hub's address.
@@ -58,7 +58,7 @@ that holds the push key. Everything else works the same.
 ### Tests
 
 - `tools/test.sh`: the Swift packages' tests (`swift test` on a Mac): the Hub sync, the page's copy, notifications,
-  the Desktop's start, the places and the shell's rules (`Package.swift`). The sync's tests run against a real Hub, the
+  the Desktop's start, the locations and the shell's rules (`Package.swift`). The sync's tests run against a real Hub, the
   [nightdrive-hub](https://github.com/nightdrive-sh/nightdrive-hub) server checked out beside this repo
   (`../nightdrive-hub`, or `$NIGHTDRIVE_HUB`).
 - `tools/*-sim.sh`: end-to-end checks in the simulator, each against a test Hub or Companion's demo; the comment at
