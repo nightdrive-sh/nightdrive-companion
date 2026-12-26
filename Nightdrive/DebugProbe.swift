@@ -49,7 +49,7 @@ enum DebugProbe {
       const say = data => window.webkit.messageHandlers.probe.postMessage(JSON.stringify({ what: "web", ...data }));
       say({ url: location.href, off: document.body.classList.contains("machine-off"),
             note: document.querySelector(".sessions")?.dataset.off || "",
-            reload: !!document.querySelector(".update"), tiles: document.querySelectorAll(".tile").length,
+            reload: !!document.querySelector(".update:not([hidden])"), tiles: document.querySelectorAll(".tile").length,
             posted, away: !!document.querySelector(".presence.away"),
             probe: getComputedStyle(document.documentElement).getPropertyValue("--probe").trim() });
     }, 9000);
@@ -78,20 +78,26 @@ enum DebugProbe {
                                               e => say({ asked: path, status: String(e) })), 6000);
           const row = t => [...document.querySelectorAll(".tk-row")].find(r => r.querySelector(".tk-title").textContent === t);
           (async () => {
-            // tasks.js has made its view (and listens to the tabs) once .tk-head is there
-            for (let i = 0; i < 60 && !document.querySelector(".tk-head"); i++) await wait(250);
-            // the home's Tasks card (Nightdrive #4189: the tabs became cards)
-            document.querySelector('.app-card[data-app="tasks"]')?.click();
-            // The view's projects come with its first answer: Today and Upcoming are there before it
-            for (let i = 0; i < 120 && document.querySelectorAll(".tk-view").length < 3; i++) await wait(250);
+            // tasks.js has made its view (the apps' frame, Nightdrive #4367) once .tk-app is there, and the home its tile
+            const tile = () => document.querySelector('.tile[data-app="tasks"]');
+            for (let i = 0; i < 60 && !(document.querySelector(".tk-app") && tile()); i++) await wait(250);
+            tile()?.click();
             for (const step of \(todo)) {
               const at = step.indexOf(":"), op = step.slice(0, at), arg = step.slice(at + 1);
-              if (op === "view") document.querySelector(`[data-view="${arg}"]`)?.click();
+              if (op === "view") {
+                // a project's row comes with the view's first answer, after Needs you's and Today's
+                const side = () => document.querySelector(`.tk-app .tk-view[data-view="${arg}"]`);
+                for (let i = 0; i < 120 && !side(); i++) await wait(250);
+                side()?.click();
+              }
               if (op === "add") {
                 document.querySelector(".tk-add").click();
                 await wait(400);
-                document.querySelector(".tk-f-title").value = arg;
-                document.querySelector(".sheet .yes").click();
+                // the New task sheet (Nightdrive #5387)
+                const title = document.querySelector(".tk-new .tk-new-title");
+                title.value = arg;
+                title.dispatchEvent(new Event("input", { bubbles: true }));
+                document.querySelector(".tk-new .yes").click();
               }
               // A row's mark opens its page since Nightdrive #4236: a ready row's own Done, else the page's
               if (op === "done") {
@@ -121,12 +127,12 @@ enum DebugProbe {
               say({ step });
             }
           })();
-          setInterval(() => say({ view: !!document.querySelector(".tk-head"), errors, sync: document.querySelector(".tk-sync")?.textContent || "",
+          setInterval(() => say({ view: !!document.querySelector(".tk-app"), errors, sync: document.querySelector(".tk-app .af-count")?.textContent || "",
             rows: [...document.querySelectorAll(".tk-row")].map(r => ({ t: r.querySelector(".tk-title").textContent,
               n: r.querySelector(".tk-num")?.textContent || "new", d: r.classList.contains("done") })),
             page: document.querySelector(".tk-app.paged .tp-title")?.textContent || "",
             msgs: document.querySelectorAll(".tk-app.paged .tt-log .msg").length,
-            field: !!document.querySelector(".tk-app.paged .tt-write:not([hidden])"),
+            field: !!document.querySelector(".tk-app.paged .tk-page .wrow:not([hidden])"),
             off: document.querySelector(".tk-app.paged .tt-off:not([hidden])")?.textContent || "",
             buttons: [...document.querySelectorAll(".tk-app.paged .tp-btns .pill")].map(b => b.getAttribute("aria-label") + (b.classList.contains("off") ? " (off)" : "")).join(",") }), 1500);
         })();

@@ -18,13 +18,17 @@ PORT=18763
 DATA=$(mktemp -d -t reload-sim)
 DEMO_PID=
 [ -f "$WEB_REPO/lib/server.py" ] || { echo "no Companion at $WEB_REPO" >&2; exit 2; }
-cp -R "$WEB_REPO" "$DATA/companion"
+[ -d "$SHARED_FROM/config/signals" ] || { echo "missing $SHARED_FROM/config/signals" >&2; exit 2; }
+# Companion in a Nightdrive tree's place: its lib finds config/signals (calendarview's wire) three folders up
+mkdir -p "$DATA/root/config" "$DATA/run"
+cp -R "$WEB_REPO" "$DATA/root/config/companion"
+ln -s "$SHARED_FROM/config/signals" "$DATA/root/config/signals"
 # The test's tap: the first "New version available" this page shows is tapped once, as a person would
-cat >>"$DATA/companion/web/app.js" <<'EOF'
+cat >>"$DATA/root/config/companion/web/app.js" <<'EOF'
 
 let seen = 0;        // shown for 5 s first, for the test's picture of it
 setInterval(() => {
-  const b = document.querySelector(".update");
+  const b = document.querySelector(".update:not([hidden])");
   if (!b || sessionStorage.getItem("tapped")) return;
   seen ||= Date.now();
   if (Date.now() - seen > 5000) { sessionStorage.setItem("tapped", "1"); b.click(); }
@@ -32,7 +36,7 @@ setInterval(() => {
 EOF
 
 demo_start() {
-  (cd "$DATA/companion/lib" && COMPANION_SHARED_FROM="$SHARED_FROM" exec "$PYTHON" -c "import server; server.serve($PORT, True)") \
+  (cd "$DATA/root/config/companion/lib" && XDG_RUNTIME_DIR="$DATA/run" COMPANION_SHARED_FROM="$SHARED_FROM" exec "$PYTHON" -c "import server; server.serve($PORT, True)") \
     >"$DATA/demo.log" 2>&1 &
   DEMO_PID=$!
   for _ in $(seq 50); do
@@ -74,7 +78,7 @@ echo "      $first"
 check "the page is the copy's, with no offer yet" "$first" '"url":"nightdrive://.*"reload":false'
 
 echo "==> a file changes on the computer while the app is in front"
-printf '\n:root { --probe: "v2"; }\n' >>"$DATA/companion/web/app.css"
+printf '\n:root { --probe: "v2"; }\n' >>"$DATA/root/config/companion/web/app.css"
 since=$(date '+%Y-%m-%d %H:%M:%S')
 sleep 4
 xcrun simctl io "$DEVICE" screenshot build/reload-before.png >/dev/null 2>&1 || true

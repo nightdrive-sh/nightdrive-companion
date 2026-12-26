@@ -3,7 +3,7 @@ import Foundation
 import WebKit
 
 /// tools/inbox-sim.sh's look at the page's Inbox view (`-inboxprobe YES`, Nightdrive #4234: the copy of #4246 and
-/// #4262 tried with the page), in a debug build: the home's Inbox card is tapped, then the steps of `-inbox.do` are
+/// #4262 tried with the page), in a debug build: the home's Inbox tile is tapped, then the steps of `-inbox.do` are
 /// done once through the view's own buttons, as a person would, separated by `|`: `open:TITLE` (the row), `do:WHAT`
 /// (the open message's read, unread, archive or unarchive button), `scope:KEY` (inbox, unread or archive in the
 /// sidebar), `search:WORDS` (typed in the search field, then Enter). Every 1.5 s an NSLog line "probe: …" says the
@@ -19,33 +19,33 @@ enum DebugInboxProbe {
           const errors = [];
           window.addEventListener("error", e => errors.push(String(e.message)));
           window.addEventListener("unhandledrejection", e => errors.push(String(e.reason)));
-          const row = t => [...document.querySelectorAll(".inbox .irow")].find(r => r.querySelector(".ititle").textContent === t);
+          const row = t => [...document.querySelectorAll(".inbox .irow")].find(r => r.querySelector(".af-t b").textContent === t);
           (async () => {
-            for (let i = 0; i < 60 && !document.querySelector('.app-card[data-app="inbox"]'); i++) await wait(250);
-            document.querySelector('.app-card[data-app="inbox"]')?.click();
+            for (let i = 0; i < 60 && !document.querySelector('.tile[data-app="inbox"]'); i++) await wait(250);
+            document.querySelector('.tile[data-app="inbox"]')?.click();
             for (let i = 0; i < 120 && !document.querySelector(".inbox .irow"); i++) await wait(250);
             for (const step of \(todo)) {
               const at = step.indexOf(":"), op = step.slice(0, at), arg = step.slice(at + 1);
               if (op === "open") row(arg)?.click();
               if (op === "do") document.querySelector(`.inbox .ifoot [data-do="${arg}"]`)?.click();
-              if (op === "scope") document.querySelector(`.inbox .iside [data-scope="${arg}"]`)?.click();
+              if (op === "scope") document.querySelector(`.inbox .af-rows [data-scope="${arg}"]`)?.click();
               if (op === "search") {
                 const f = document.querySelector(".inbox .isearch");
                 f.value = arg;
-                f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+                f.form.requestSubmit();     // as Enter does (floatsearch.js)
               }
               await wait(1500);
               say({ step });
             }
           })();
           setInterval(() => say({ view: !!document.querySelector(".detail.inbox"), errors,
-            scope: document.querySelector(".inbox .iscope")?.textContent || "",
-            count: document.querySelector(".inbox .count")?.textContent || "",
-            rows: [...document.querySelectorAll(".inbox .irow")].map(r => ({ t: r.querySelector(".ititle").textContent,
+            scope: document.querySelector(".inbox .af-name")?.textContent || "",
+            count: document.querySelector(".inbox .af-count")?.textContent || "",
+            rows: [...document.querySelectorAll(".inbox .irow")].map(r => ({ t: r.querySelector(".af-t b").textContent,
               u: r.classList.contains("unread") })),
             msg: document.querySelector(".inbox .ihead .who b")?.textContent || "",
             text: (document.querySelector(".inbox .ibody")?.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 160),
-            empty: document.querySelector(".inbox .irows .empty")?.textContent || "" }), 1500);
+            empty: document.querySelector(".inbox .irows .af-empty")?.textContent || "" }), 1500);
         })();
         """
     }

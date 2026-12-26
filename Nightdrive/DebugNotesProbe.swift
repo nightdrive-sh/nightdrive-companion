@@ -3,7 +3,7 @@ import Foundation
 import WebKit
 
 /// tools/notes-sim.sh's look at the page's Notes view (`-notesprobe YES`, Nightdrive #4074), in a debug build: the
-/// home's Notes card is tapped, then the steps of `-notes.do` are done once through the view's own buttons, as a
+/// home's Notes tile is tapped, then the steps of `-notes.do` are done once through the view's own buttons, as a
 /// person would, separated by `|`: `open:TITLE` (the row's title), `append:TEXT` (Edit, TEXT added at the end, Done),
 /// `new:TEXT` (New, TEXT written, Done); `\n` in TEXT is a line break. Every 1.5 s an NSLog line "notesprobe: …" says
 /// the rows' titles, the open note's title and text, the sync line and any error.
@@ -18,15 +18,15 @@ enum DebugNotesProbe {
           const errors = [];
           window.addEventListener("error", e => errors.push(String(e.message)));
           window.addEventListener("unhandledrejection", e => errors.push(String(e.reason)));
-          const row = t => [...document.querySelectorAll(".nrow")].find(r => r.querySelector(".ntitle").textContent === t);
+          const row = t => [...document.querySelectorAll(".nrow")].find(r => r.querySelector(".af-t b").textContent === t);
           const type = (ta, text) => { ta.value = text; ta.dispatchEvent(new Event("input", { bubbles: true })); };
           (async () => {
-            for (let i = 0; i < 60 && !document.querySelector('.app-card[data-app="notes"]'); i++) await wait(250);
-            document.querySelector('.app-card[data-app="notes"]')?.click();
+            for (let i = 0; i < 60 && !document.querySelector('.tile[data-app="notes"]'); i++) await wait(250);
+            document.querySelector('.tile[data-app="notes"]')?.click();
             for (let i = 0; i < 120 && !document.querySelector(".nrow"); i++) await wait(250);
             for (const step of \(todo)) {
               const at = step.indexOf(":"), op = step.slice(0, at), arg = step.slice(at + 1).replace(/\\\\n/g, "\\n");
-              if (op === "open") { row(arg)?.querySelector(".ntitle").click(); await wait(1500); }
+              if (op === "open") { row(arg)?.click(); await wait(1500); }
               if (op === "append" || op === "new") {
                 document.querySelector(op === "new" ? ".nnew" : ".nedit")?.click();
                 await wait(600);
@@ -40,8 +40,8 @@ enum DebugNotesProbe {
             }
           })();
           setInterval(() => say({ view: !!document.querySelector(".detail.notes"), errors,
-            sync: document.querySelector(".notes .nsync")?.textContent || "",
-            rows: [...document.querySelectorAll(".nrow .ntitle")].map(t => t.textContent),
+            sync: document.querySelector(".notes .af-count")?.textContent || "",
+            rows: [...document.querySelectorAll(".nrow .af-t b")].map(t => t.textContent),
             note: document.querySelector(".nhead .who b")?.textContent || "",
             text: (document.querySelector(".nmd")?.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 160),
             state: document.querySelector(".nstate")?.textContent || "" }), 1500);

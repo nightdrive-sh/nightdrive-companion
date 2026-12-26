@@ -20,10 +20,13 @@ DEMO_PORT=18763
 DATA=$(mktemp -d -t notes-sim)
 NOTES=$DATA/computer/Notes
 HUB_PID='' DEMO_PID='' PORT=0
-for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib" "$COMPUTER/plugins/notes/lib"; do
+for d in "$HUB_REPO/hub" "$WEB_REPO/lib" "$COMPUTER/config/hub/lib" "$COMPUTER/config/signals" "$COMPUTER/plugins/notes/lib"; do
   [ -d "$d" ] || { echo "missing $d" >&2; exit 2; }
 done
-cp -R "$WEB_REPO" "$DATA/companion"
+# Companion in a Nightdrive tree's place: its lib finds config/signals (calendarview's wire) three folders up
+mkdir -p "$DATA/root/config" "$DATA/run"
+cp -R "$WEB_REPO" "$DATA/root/config/companion"
+ln -s "$COMPUTER/config/signals" "$DATA/root/config/signals"
 
 hub_start() {     # PORT (0: a free one); sets PORT
   (cd "$HUB_REPO" && exec python3 -m hub serve --data "$DATA/hub" --port "$1") >"$DATA/hub.log" 2>&1 &
@@ -37,7 +40,7 @@ hub_start() {     # PORT (0: a free one); sets PORT
 }
 hub_stop() { if [ -n "$HUB_PID" ]; then kill "$HUB_PID" 2>/dev/null || true; wait "$HUB_PID" 2>/dev/null || true; fi; HUB_PID=; : >"$DATA/hub.log"; }
 demo_start() {
-  (cd "$DATA/companion/lib" && COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
+  (cd "$DATA/root/config/companion/lib" && XDG_RUNTIME_DIR="$DATA/run" COMPANION_SHARED_FROM="$COMPUTER" exec "$PYTHON" -c "import server; server.serve($DEMO_PORT, True)") >"$DATA/demo.log" 2>&1 &
   DEMO_PID=$!
   for _ in $(seq 50); do
     curl -sf -H "Host: 127.0.0.1:$DEMO_PORT" "http://127.0.0.1:$DEMO_PORT/api/app/manifest" >/dev/null && return 0
