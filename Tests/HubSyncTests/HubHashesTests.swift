@@ -39,6 +39,82 @@ final class HubHashesTests: XCTestCase {
         XCTAssertNotEqual(again, real)
     }
 
+    private func info(_ url: URL) -> stat {
+        var st = stat()
+        XCTAssertEqual(stat(url.path, &st), 0)
+        return st
+    }
+
+    private func setModified(_ url: URL, _ st: stat) {
+        XCTAssertEqual(utimensat(AT_FDCWD, url.path, [st.st_atimespec, st.st_mtimespec], 0), 0)
+    }
+
+    /// An update from TestFlight: iOS touches every file of the container, which changes only their ctimes (#6046).
+    /// Read is only the one that changed
+    func testAnUpdateReadsOnlyWhatChanged() throws {
+        let folder = tempFolder()
+        let size = Int(HubHashes.cached)
+        for n in 0..<4 { try folder.put("work/a.files/\(n).jpg", String(repeating: "\(n)", count: size)) }
+        let real = scan(folder)
+        for n in 0..<4 { try forge(folder, "work/a.files/\(n).jpg") }
+        for n in 0..<4 {
+            let url = folder.file("tasks", "work/a.files/\(n).jpg"), before = info(url)
+            XCTAssertEqual(chmod(url.path, 0o600), 0)
+            XCTAssertEqual(chmod(url.path, before.st_mode & 0o777), 0)
+            XCTAssertEqual(setxattr(url.path, "sh.nightdrive.test", "x", 1, 0, 0), 0)
+            let after = info(url)
+            XCTAssertFalse(before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec &&
+                           before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec, "the ctime didn't change")
+        }
+        try folder.put("work/a.files/3.jpg", String(repeating: "z", count: size))
+        for _ in 0..<2 {        // the update's first opening, and the next
+            let found = scan(folder)
+            for n in 0..<3 { XCTAssertEqual(found["work/a.files/\(n).jpg"], "kept") }
+            XCTAssertNotEqual(found["work/a.files/3.jpg"], "kept")
+            XCTAssertNotEqual(found["work/a.files/3.jpg"], real["work/a.files/3.jpg"])
+        }
+    }
+
+    /// Changed with its size and time as they were: written in place more than once, and written anew
+    func testChangedWithTheSameSizeAndTimeIsRead() throws {
+        let folder = tempFolder(), path = "work/a.files/photo.jpg", size = Int(HubHashes.cached)
+        try folder.put(path, String(repeating: "a", count: size))
+        let url = folder.file("tasks", path), first = info(url)
+        _ = scan(folder)
+        for letter in ["b", "c", "d"] {
+            let f = try FileHandle(forWritingTo: url)
+            try f.write(contentsOf: Data(letter.utf8))
+            try f.close()
+            setModified(url, first)
+            let now = info(url)
+            XCTAssertEqual(now.st_ino, first.st_ino)
+            XCTAssertEqual(now.st_size, first.st_size)
+            XCTAssertEqual(now.st_mtimespec.tv_nsec, first.st_mtimespec.tv_nsec)
+            XCTAssertEqual(scan(folder)[path], HubFolder.hash(try Data(contentsOf: url)))
+        }
+        try folder.put(path, String(repeating: "e", count: size))
+        setModified(url, first)
+        XCTAssertEqual(scan(folder)[path], HubFolder.hash(try Data(contentsOf: url)))
+    }
+
+    /// The app ended mid-scan (no save at its end): what was read until then is kept, and so are the last scan's of the
+    /// files it didn't come to
+    func testAScanEndedMidwayKeepsWhatItRead() throws {
+        let folder = tempFolder(), size = Int(HubHashes.cached)
+        try folder.put("work/z.bin", String(repeating: "z", count: size))
+        _ = scan(folder)
+        try forge(folder, "work/z.bin")
+        for n in 0..<3 { try folder.put("work/\(n).bin", String(repeating: "\(n)", count: size)) }
+        let ended = HubHashes(folder, "tasks", saveEvery: Int64(2 * size))
+        for n in 0..<3 { _ = ended.hash("work/\(n).bin", folder.file("tasks", "work/\(n).bin")) }
+        for n in 0..<2 { try forge(folder, "work/\(n).bin") }
+        let found = scan(folder)
+        XCTAssertEqual(found["work/0.bin"], "kept")
+        XCTAssertEqual(found["work/1.bin"], "kept")
+        XCTAssertEqual(found["work/z.bin"], "kept")
+        XCTAssertNotEqual(found["work/2.bin"], "kept")      // read after the last save: read again
+    }
+
     func testSmallFileAlwaysHashed() throws {
         let folder = tempFolder()
         try folder.put("work/a.ics", "small")

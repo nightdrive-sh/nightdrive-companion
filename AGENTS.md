@@ -146,6 +146,11 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   cable and unlocked: `sudo log collect --device-udid UDID --start TIME`, then SpringBoard's "Process exited" (its
   domain and code) and the kernel's "memorystatus: killing". Loops that read files with FileHandle need an
   `autoreleasepool` for each piece (HubFolder.hash).
+- Installing an update, iOS changes the ctime of every file in the app's container (the size, times and inode stay), which
+  the simulator doesn't: nothing kept may hang on a ctime (HubHashes, #6046). The Mac can read the TestFlight app's
+  container for such questions (`xcrun devicectl device info files --domain-type appDataContainer --domain-identifier
+  sh.nightdrive.app --subdirectory …`): `state/hashes/*.json` written again after an update means files were read again.
+  Only counts and times: never the user's files.
 - `tools/mac.sh tools/demo-sim.sh`: #5770's done-when: "Try the demo" on a clean install opens the demo's home, on a
   simulator made for the run (the keychain keeps the computers through an uninstall). Run it after a change to
   WebCopy's, AppScheme's or DemoProtocol's requests: a URLSession of its own must be given DemoProtocol.
