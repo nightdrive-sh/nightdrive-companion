@@ -107,6 +107,9 @@ microphone (now), push, VNC (later, Dashboard #3174's roadmap).
   added, Nightdrive's web/addedcard.js) and AddedUITests opening #4101's page from the home's Tasks tile, pressing Do
   task on one card and Undo on the other (`build/added-*.png`). From a task's worktree, set `NIGHTDRIVE_COMPANION_WEB`
   to the dotfiles worktree's config/companion when the page's change is there.
+- `tools/mac.sh env NIGHTDRIVE_DOTFILES=DIR tools/here-sim.sh`: the Maps view's location button (Nightdrive #6022) on a
+  simulator of its own, against Companion's demo from a copy of Nightdrive on the Mac: iOS's question at the press, the
+  list counted from the device, and a refusal that opens iOS's Settings (`HereUITests`).
 - `tools/mac.sh tools/push-sim.sh`: #4360's notification end to end: a test computer (`tools/push-computer.py`:
   Companion's demo with the push endpoints), Ferry's relay code as Companion's relay handing pushes over with simctl,
   and the UI test that allows notifications, waits for the subscription, and taps the banner (task #40's page opens).
